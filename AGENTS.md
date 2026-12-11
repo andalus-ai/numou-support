@@ -1,0 +1,58 @@
+# AGENTS.md — Numou Support
+
+## Mission
+Implement a reusable Support bounded context. Keep it independently composable; do not turn it into CRM, an identity provider, a notification platform, or a channel-specific application.
+
+## Before changing code
+- Read this file, root README, relevant module README, and affected module POM.
+- Inspect existing domain types, application ports/handlers, tests, and shared Numou Foundation contracts before introducing abstractions.
+- Preserve package root `tech.kayys.numou.support`.
+- Confirm parent/BOM versions and sibling-repository assumptions. Do not guess dependency coordinates or replace shared platform types with local duplicates.
+- Prefer one coherent milestone/PR over many tiny PRs.
+
+## Dependency direction
+- `support-domain`: domain model and events only; no framework, transport, database, or adapter dependencies.
+- `support-application`: use cases, policies, ports, command/query contracts; depend inward on domain and shared application abstractions.
+- `support-api`: HTTP mapping only; delegate to application handlers and return explicit DTOs.
+- `support-adapter`: implementations of application ports and runtime integration wiring.
+- `bom`: dependency alignment only.
+Never make domain depend on API, application, adapter, Quarkus, RESTEasy, Hibernate, or a channel SDK. Avoid cyclic module dependencies.
+
+## Domain and data invariants
+- Every ticket belongs to exactly one tenant. Repository reads/writes must carry tenant scope; global ID uniqueness is not authorization.
+- Requester and agent references use shared Identity/Ecosystem value types where applicable. Do not copy Party, Participant, User, Organization, or Tenant models into Support.
+- Keep internal notes distinct from requester-visible comments. Public projections must use an explicit allow-listed DTO.
+- Enforce legal state transitions in the aggregate. Keep timestamps and version changes consistent with actual state changes.
+- Domain events describe business facts. Use shared Unit of Work/outbox contracts for atomic persistence/publication; never introduce fire-and-forget publication.
+- Treat inbound email/webhook/event delivery as at-least-once. Require deduplication and replay-safe behavior before adding production channel adapters.
+- Avoid logging message bodies, attachments, or personal data. Define retention and redaction for new data-bearing features.
+
+## Security
+- Derive actor and tenant from verified security/identity context, never caller-controlled request fields.
+- Fail closed for absent, ambiguous, inactive, cross-tenant identity or permission evidence.
+- Check tenant membership and resource-specific authorization.
+- Do not reveal ticket existence to unauthorized callers.
+- Never map an arbitrary principal to a privileged agent, manager, or system actor.
+- Never expose internal comments, private attachments, staff-only metadata, or audit details through portal DTOs.
+
+## API and compatibility
+- Keep external endpoints under an explicit version prefix.
+- Validate IDs and payloads at the transport boundary; return stable error semantics.
+- Do not expose persistence entities or aggregates from REST resources.
+- Version integration events and public schemas before external consumers depend on them.
+- Prefer additive contract evolution; document breaking-change migrations.
+
+## Testing
+- Domain tests cover invariants and allowed/denied transitions.
+- Application tests cover tenant isolation, ownership, authorization, idempotency, and failures.
+- Adapter tests cover external mapping, transaction boundaries, retries, and replay.
+- API tests prove caller-supplied tenant/requester IDs cannot override verified context and internal notes never leak.
+- Add architecture tests for module dependency direction.
+- Never claim build/test success unless actually executed with the required parent and dependencies.
+
+## Implementation discipline
+- Reuse shared Money, identifiers, clocks, events, transactions, tenant, and security abstractions. Do not create Support-local duplicates.
+- Keep ports technology-neutral and adapters replaceable.
+- Keep reactive operations non-blocking and cancellation-safe.
+- Include migration/backward-compatibility notes for persistence or event changes.
+- Update README and capability matrix when ownership or integration contracts change.
