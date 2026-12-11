@@ -1,0 +1,81 @@
+# Support Capability Matrix
+
+This is the ownership and decomposition contract for `numou-support`. Support is a bounded context, not a synonym for CRM or a generic workflow engine.
+
+## Capability ownership
+
+| Capability | Support owns | External dependency / boundary | Status |
+| --- | --- | --- | --- |
+| Ticket lifecycle | Ticket, type, priority, status, waiting reason, assignment, resolution, closure | Shared Tenant, User, Participant identifiers | Foundation exists |
+| Requester identity | Support requester role and stable Party/Participant reference | Identity + Ecosystem relationship resolution | Foundation exists |
+| Agent identity and authorization | Support actor interpretation and resource policy | Identity membership, Security permissions, verified principal | Initial adapter exists |
+| Comments and notes | Comment content, author reference, internal/customer visibility | Document/Asset for attachments later | Foundation exists |
+| Knowledge base | Support knowledge article and publication semantics | Search/indexing and Document storage via ports | Minimal model exists |
+| Portal API | Versioned ticket create/read contracts and safe DTOs | API gateway/runtime composition | Initial endpoints exist |
+| Email intake | Email-to-ticket orchestration and correlation contract | Messaging/email transport adapter | Application service/ports exist |
+| Notifications | Notification intent and channel-neutral request | Messaging/notification delivery | Application port exists |
+| Queue and routing | Support queue, routing rules, assignment eligibility | Workforce skills/availability; optional scheduling | Planned |
+| SLA and escalation | Response/resolution policies, business calendars, breach/escalation facts | Scheduling/calendar and notification delivery | Planned |
+| Attachments | Attachment references, access policy, retention metadata | numou-document / numou-asset | Planned |
+| Customer satisfaction | Ticket-linked CSAT response and aggregation | numou-survey; analytics/reporting | Planned |
+| Audit and history | Support-specific audit facts and timeline projection | Shared audit/history capability | Planned |
+| Automation | Support triggers and policy decisions | Workflow runtime (Gamelan) | Planned |
+| Analytics | Support operational metrics and read models | Analytics/BI | Planned |
+
+## Integration contracts
+- **Identity / Security:** consume verified actor identity, tenant membership, effective permissions, and explicit Party-to-Participant mapping. Do not own authentication or permission grants.
+- **CRM / Customer:** store stable customer/party references. Do not own profiles, contacts, addresses, organizations, or relationship master data.
+- **Workforce:** reference agent identity and optionally query skills/availability. Workforce owns employment, skills, schedules, and availability.
+- **Messaging:** create notification intents and consume inbound channel messages through ports. Delivery, retries, provider credentials, and webhooks belong to Messaging/channel adapters.
+- **Document / Asset:** own attachment association and authorization metadata; binary storage, scanning, versioning, and lifecycle belong to Document/Asset.
+- **Survey:** Support owns ticket lifecycle and correlation to a satisfaction request; Survey owns question sets, responses, and execution.
+- **Workflow:** emit business facts and invoke explicit workflow ports. Do not embed orchestration in the Ticket aggregate.
+- **History / Audit:** emit immutable domain facts; shared audit storage and timeline query infrastructure remain shared capabilities.
+- **Tenancy:** tenant identity is mandatory for every aggregate and repository operation; Support does not provision tenants.
+
+## Non-goals
+- Reimplement CRM contact/profile/company data.
+- Own user accounts, authentication, RBAC administration, or tenant provisioning.
+- Replace Messaging or implement SMTP/provider-specific delivery in the domain.
+- Store document binaries in ticket records.
+- Embed a general-purpose workflow engine in Support.
+- Use tickets as a generic task/project/queue abstraction.
+
+## Delivery sequence
+
+### M0 — Repository and boundary baseline
+- Document capability ownership, module boundaries, security invariants, and contributor rules.
+- Confirm framework parent and BOM publication strategy before promising standalone builds.
+- Add CI only when it can resolve the actual parent and dependencies reproducibly.
+
+### M1 — Ticket lifecycle integrity
+- Complete transition matrix tests, monotonic timestamp/version behavior, and immutable event semantics.
+- Add tenant-scoped repository contracts and concurrency/version expectations.
+- Ensure internal notes cannot escape requester projections.
+
+### M2 — Persistence and reliable events
+- Add replaceable persistence adapter and migrations.
+- Persist ticket state and outbox events atomically.
+- Add idempotent command/channel ingestion and replay tests.
+
+### M3 — Queue, routing, and SLA
+- Add queues, assignment eligibility, routing policies, calendars, SLA clocks, breach facts, and escalation.
+- Integrate Workforce and Scheduling only through ports.
+
+### M4 — Channels, attachments, and knowledge
+- Harden email intake and notification orchestration with deduplication, retry, and provider isolation.
+- Integrate Document/Asset for attachments and search for knowledge.
+- Add channel-neutral portal contracts and safe file authorization.
+
+### M5 — Customer feedback, audit, and analytics
+- Correlate Survey responses to resolved tickets.
+- Publish audit/history facts and operational read models.
+- Add tenant-scoped CSAT, response-time, resolution-time, and backlog metrics.
+
+### M6 — Automation and enterprise hardening
+- Integrate Gamelan through explicit workflow contracts.
+- Add retention, redaction, export, data residency, observability, rate limits, and operational runbooks.
+- Verify standalone service and modular-monolith packaging.
+
+## Milestone exit criteria
+Every milestone includes implementation, tests, migration/compatibility notes where relevant, API/event contract updates, and CI evidence. A capability is not complete merely because its interface or DTO exists.
