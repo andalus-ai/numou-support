@@ -29,7 +29,7 @@ public final class RepositoryTicketAccessPolicy implements TicketAccessPolicy {
     @Override
     public Uni<Boolean> canRead(TicketId ticketId, ActorContext actor) {
         Objects.requireNonNull(actor, "actor cannot be null");
-        return findTicket(ticketId).map(optional -> optional
+        return findTicket(ticketId, actor).map(optional -> optional
                 .filter(ticket -> sameTenant(ticket, actor))
                 .filter(ticket -> isStaff(actor.type()) || isRequester(ticket, actor))
                 .isPresent());
@@ -55,9 +55,9 @@ public final class RepositoryTicketAccessPolicy implements TicketAccessPolicy {
                 .isPresent());
     }
 
-    private Uni<java.util.Optional<Ticket>> findTicket(TicketId ticketId) {
+    private Uni<java.util.Optional<Ticket>> findTicket(TicketId ticketId, ActorContext actor) {
         Objects.requireNonNull(ticketId, "ticketId cannot be null");
-        return ticketRepository.findById(ticketId);
+        return ticketRepository.findByTenantAndId(actor.tenantId(), ticketId);
     }
 
     private static boolean sameTenant(Ticket ticket, ActorContext actor) {
