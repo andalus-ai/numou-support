@@ -52,9 +52,8 @@ public final class ChangeTicketStatusHandler
                 if (!allowed) {
                     return notFound();
                 }
-                return unitOfWork.execute(() -> ticketRepository.findById(command.ticketId())
+                return unitOfWork.execute(() -> ticketRepository.findByTenantAndId(actor.tenantId(), command.ticketId())
                         .flatMap(optional -> optional
-                                .filter(ticket -> ticket.tenantId().equals(actor.tenantId()))
                                 .map(ticket -> persistTransition(ticket, command))
                                 .orElseGet(this::notFound)));
             });
@@ -70,8 +69,9 @@ public final class ChangeTicketStatusHandler
     }
 
     private Uni<Void> persistTransition(Ticket ticket, ChangeTicketStatusCommand command) {
+        int expectedVersion = ticket.getVersion();
         ticket.changeStatus(command.status(), command.waitingReason(), clock.now());
-        return ticketRepository.save(ticket)
+        return ticketRepository.save(ticket, expectedVersion)
                 .flatMap(saved -> eventPublisher.publish(ticket.pullDomainEvents()));
     }
 }
