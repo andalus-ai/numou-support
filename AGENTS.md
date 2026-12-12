@@ -20,6 +20,7 @@ Never make domain depend on API, application, adapter, Quarkus, RESTEasy, Hibern
 
 ## Domain and data invariants
 - Every ticket belongs to exactly one tenant. Repository reads/writes must carry tenant scope; global ID uniqueness is not authorization.
+- Updates must include the aggregate version observed before the command. Persistence adapters must use an atomic tenant + ticket ID + expected-version predicate and surface stale writes as `TicketConcurrencyException`.
 - Requester and agent references use shared Identity/Ecosystem value types where applicable. Do not copy Party, Participant, User, Organization, or Tenant models into Support.
 - Keep internal notes distinct from requester-visible comments. Public projections must use an explicit allow-listed DTO.
 - Enforce legal state transitions in the aggregate. Keep timestamps and version changes consistent with actual state changes.
