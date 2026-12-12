@@ -48,7 +48,7 @@ public final class RepositoryTicketAccessPolicy implements TicketAccessPolicy {
     @Override
     public Uni<Boolean> canResolve(TicketId ticketId, ActorContext actor) {
         Objects.requireNonNull(actor, "actor cannot be null");
-        return findTicket(ticketId).map(optional -> optional
+        return findTicket(ticketId, actor).map(optional -> optional
                 .filter(ticket -> sameTenant(ticket, actor))
                 .filter(ticket -> isStaff(actor.type()))
                 .filter(ticket -> ticket.status() != TicketStatus.CLOSED)
