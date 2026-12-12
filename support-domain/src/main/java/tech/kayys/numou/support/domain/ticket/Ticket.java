@@ -71,52 +71,44 @@ public final class Ticket extends AbstractAggregateRoot<TicketId> {
     public String subject() { return subject; }
     public String description() { return description; }
 
-    /**
-     * Returns all comments, including internal agent notes. This is an internal
-     * domain view and must not be serialized directly into customer-facing responses.
-     */
+    /** Internal domain history, including agent-only notes. Never serialize directly to requesters. */
     public List<TicketComment> comments() {
         return Collections.unmodifiableList(comments);
     }
 
-    /**
-     * Returns only comments intended to be visible to the customer/requester.
-     * Customer-facing query handlers should use this projection instead of comments().
-     */
+    /** Customer-safe comment projection. */
     public List<TicketComment> customerVisibleComments() {
-        return comments.stream()
-                .filter(comment -> !comment.internal())
-                .collect(Collectors.toUnmodifiableList());
+        return comments.stream().filter(comment -> !comment.internal()).collect(Collectors.toUnmodifiableList());
     }
 
     public void assign(UserId agentId, Instant occurredAt) {
         ensureNotClosed();
         Objects.requireNonNull(agentId, "agentId cannot be null");
-        Objects.requireNonNull(occurredAt, "occurredAt cannot be null");
+        Instant eventTime = monotonicTime(occurredAt);
         if (!agentId.equals(assignedAgentId)) {
             assignedAgentId = agentId;
-            assignedAt = occurredAt;
-            touch(occurredAt);
-            raise(new TicketAssigned(UUID.randomUUID(), occurredAt, id(), agentId));
+            assignedAt = eventTime;
+            touch(eventTime);
+            raise(new TicketAssigned(UUID.randomUUID(), eventTime, id(), agentId));
         }
         if (status == TicketStatus.NEW || status == TicketStatus.OPEN) {
-            changeStatus(TicketStatus.IN_PROGRESS, null, occurredAt);
+            changeStatus(TicketStatus.IN_PROGRESS, null, eventTime);
         }
     }
 
     public void changePriority(TicketPriority newPriority, Instant occurredAt) {
         ensureNotClosed();
         Objects.requireNonNull(newPriority, "priority cannot be null");
-        Objects.requireNonNull(occurredAt, "occurredAt cannot be null");
+        Instant eventTime = monotonicTime(occurredAt);
         if (priority != newPriority) {
             priority = newPriority;
-            touch(occurredAt);
+            touch(eventTime);
         }
     }
 
     public void changeStatus(TicketStatus newStatus, WaitingReason reason, Instant occurredAt) {
         Objects.requireNonNull(newStatus, "status cannot be null");
-        Objects.requireNonNull(occurredAt, "occurredAt cannot be null");
+        Instant eventTime = monotonicTime(occurredAt);
         if (status == newStatus) {
             return;
         }
@@ -130,24 +122,30 @@ public final class Ticket extends AbstractAggregateRoot<TicketId> {
         status = newStatus;
         waitingReason = newStatus == TicketStatus.WAITING ? reason : null;
         if (newStatus == TicketStatus.RESOLVED) {
-            resolvedAt = occurredAt;
+            resolvedAt = eventTime;
         } else if (newStatus == TicketStatus.REOPENED || newStatus == TicketStatus.IN_PROGRESS) {
             resolvedAt = null;
             closedAt = null;
         } else if (newStatus == TicketStatus.CLOSED) {
-            closedAt = occurredAt;
+            closedAt = eventTime;
         }
-        touch(occurredAt);
-        raise(new TicketStatusChanged(UUID.randomUUID(), occurredAt, id(), previous, newStatus));
+        touch(eventTime);
+        raise(new TicketStatusChanged(UUID.randomUUID(), eventTime, id(), previous, newStatus));
     }
 
     public void addComment(TicketComment comment, Instant occurredAt) {
         ensureNotClosed();
         TicketComment validatedComment = Objects.requireNonNull(comment, "comment cannot be null");
-        Instant eventTime = Objects.requireNonNull(occurredAt, "occurredAt cannot be null");
-        comments.add(validatedComment);
+        Instant eventTime = monotonicTime(Objects.requireNonNull(occurredAt, "occurredAt cannot be null"));
+        if (validatedComment.createdAt().isAfter(eventTime)) {
+            eventTime = validatedComment.createdAt();
+        }
+        TicketComment storedComment = validatedComment.createdAt().equals(eventTime) ? validatedComment
+                : new TicketComment(validatedComment.commentId(), validatedComment.authorId(),
+                        validatedComment.body(), validatedComment.internal(), eventTime);
+        comments.add(storedComment);
         touch(eventTime);
-        raise(new TicketCommentAdded(UUID.randomUUID(), eventTime, id(), validatedComment));
+        raise(new TicketCommentAdded(UUID.randomUUID(), eventTime, id(), storedComment));
     }
 
     private static boolean canTransitionTo(TicketStatus current, TicketStatus target) {
@@ -173,8 +171,17 @@ public final class Ticket extends AbstractAggregateRoot<TicketId> {
         }
     }
 
+    /**
+     * Wall clocks can move backwards and commands can be replayed with old timestamps.
+     * Keep aggregate update and emitted business-fact times monotonic.
+     */
+    private Instant monotonicTime(Instant occurredAt) {
+        Objects.requireNonNull(occurredAt, "occurredAt cannot be null");
+        return occurredAt.isBefore(getUpdatedAt()) ? getUpdatedAt() : occurredAt;
+    }
+
     private void touch(Instant occurredAt) {
-        setUpdatedAt(occurredAt);
+        setUpdatedAt(monotonicTime(occurredAt));
         incrementVersion();
     }
 

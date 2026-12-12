@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class TicketTest {
 
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
+    private static final Instant LATER = NOW.plusSeconds(60);
+    private static final Instant EARLIER = NOW.minusSeconds(60);
 
     @Test
     void createRaisesEventAndKeepsRequesterAsParticipantReference() {
@@ -71,10 +73,8 @@ class TicketTest {
         ticket.addComment(publicReply, NOW);
         ticket.addComment(internalNote, NOW);
 
-        assertEquals(2, ticket.comments().size(),
-                "The internal domain history must retain both kinds of comments");
-        assertEquals(java.util.List.of(publicReply), ticket.customerVisibleComments(),
-                "Customer-facing projections must never include internal notes");
+        assertEquals(2, ticket.comments().size());
+        assertEquals(java.util.List.of(publicReply), ticket.customerVisibleComments());
     }
 
     @Test
@@ -88,6 +88,51 @@ class TicketTest {
 
         assertEquals(0, ticket.comments().size());
         assertEquals(originalEventCount, ticket.getDomainEvents().size());
+    }
+
+    @Test
+    void aggregateAndStatusEventTimestampsNeverMoveBackwards() {
+        Ticket ticket = newTicket();
+        ticket.changeStatus(TicketStatus.OPEN, null, LATER);
+        int eventCount = ticket.getDomainEvents().size();
+
+        ticket.changeStatus(TicketStatus.WAITING, WaitingReason.CUSTOMER, EARLIER);
+
+        assertEquals(LATER, ticket.getUpdatedAt());
+        TicketStatusChanged event = (TicketStatusChanged) ticket.getDomainEvents().getLast();
+        assertEquals(LATER, event.occurredAt());
+        assertEquals(eventCount + 1, ticket.getDomainEvents().size());
+    }
+
+    @Test
+    void assignmentAndCommentTimestampsUseMonotonicAggregateTime() {
+        Ticket ticket = newTicket();
+        ticket.changeStatus(TicketStatus.OPEN, null, LATER);
+        UserId agent = UserId.newId();
+
+        ticket.assign(agent, EARLIER);
+        assertEquals(LATER, ticket.assignedAt());
+        assertEquals(LATER, ticket.getUpdatedAt());
+
+        TicketComment staleComment = new TicketComment(
+                UUID.randomUUID(), agent, "A delayed reply", false, EARLIER);
+        ticket.addComment(staleComment, EARLIER);
+
+        TicketComment stored = ticket.comments().getFirst();
+        assertEquals(LATER, stored.createdAt());
+        assertEquals(LATER, ticket.getUpdatedAt());
+    }
+
+    @Test
+    void sameStatusIsAnIdempotentNoOp() {
+        Ticket ticket = newTicket();
+        int eventCount = ticket.getDomainEvents().size();
+
+        ticket.changeStatus(TicketStatus.NEW, null, LATER);
+
+        assertEquals(TicketStatus.NEW, ticket.status());
+        assertEquals(NOW, ticket.getUpdatedAt());
+        assertEquals(eventCount, ticket.getDomainEvents().size());
     }
 
     private Ticket newTicket() {
