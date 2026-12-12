@@ -49,9 +49,12 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - Add CI only when it can resolve the actual parent and dependencies reproducibly.
 
 ### M1 — Ticket lifecycle integrity
-- Complete transition matrix tests, monotonic timestamp/version behavior, and immutable event semantics.
-- Add tenant-scoped repository contracts and concurrency/version expectations.
-- Ensure internal notes cannot escape requester projections.
+- [x] Enforce monotonic aggregate update and lifecycle-event timestamps when clocks regress or commands arrive late.
+- [x] Keep assignment, resolution, closure, and comment timestamps aligned with the aggregate's monotonic event time.
+- [x] Cover stale timestamps and idempotent same-status commands with domain tests.
+- [x] Preserve requester-safe comment projections; internal notes remain excluded from portal responses.
+- [ ] Add explicit tenant-scoped lookup methods to the repository port and verify adapter-level tenant predicates.
+- [ ] Define optimistic concurrency/version handling in the persistence adapter and test conflicting updates.
 
 ### M2 — Persistence and reliable events
 - Add replaceable persistence adapter and migrations.
