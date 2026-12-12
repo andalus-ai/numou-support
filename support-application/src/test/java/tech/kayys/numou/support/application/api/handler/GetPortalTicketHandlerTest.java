@@ -43,7 +43,7 @@ class GetPortalTicketHandlerTest {
     }
 
     @Test
-    void deniesTicketFromAnotherTenantEvenWhenPolicyAllowsIt() {
+    void tenantScopedLookupDoesNotReturnAnotherTenantsTicket() {
         var actor = customer(TenantId.generate(), ParticipantId.generate());
         var ticket = ticket(TenantId.generate(), ParticipantId.generate());
         var repositoryCalled = new AtomicBoolean();
@@ -71,37 +71,27 @@ class GetPortalTicketHandlerTest {
     private static GetPortalTicketHandler handler(ActorContext actor, boolean allowed, Ticket ticket,
                                                    AtomicBoolean repositoryCalled) {
         TicketRepository repository = new TicketRepository() {
-            @Override
-            public Uni<Ticket> save(Ticket value) {
-                return Uni.createFrom().item(value);
-            }
-
-            @Override
-            public Uni<Optional<Ticket>> findById(TicketId id) {
+            @Override public Uni<Ticket> saveNew(Ticket value) { return Uni.createFrom().item(value); }
+            @Override public Uni<Ticket> save(Ticket value, int expectedVersion) { return Uni.createFrom().item(value); }
+            @Override public Uni<Optional<Ticket>> findByTenantAndId(TenantId tenantId, TicketId id) {
                 repositoryCalled.set(true);
-                return Uni.createFrom().item(id.equals(ticket.id()) ? Optional.of(ticket) : Optional.empty());
+                return Uni.createFrom().item(tenantId.equals(ticket.tenantId()) && id.equals(ticket.id())
+                        ? Optional.of(ticket) : Optional.empty());
             }
-
-            @Override
-            public Uni<List<Ticket>> findByTenantAndRequester(java.util.UUID tenantId, Requester requester,
-                                                               int offset, int limit) {
+            @Override public Uni<List<Ticket>> findByTenantAndRequester(TenantId tenantId, Requester requester,
+                                                                        int offset, int limit) {
                 return Uni.createFrom().item(List.of());
             }
         };
         SupportActorProvider actorProvider = () -> Uni.createFrom().item(actor);
         TicketAccessPolicy policy = new TicketAccessPolicy() {
-            @Override
-            public Uni<Boolean> canRead(TicketId ticketId, ActorContext context) {
+            @Override public Uni<Boolean> canRead(TicketId ticketId, ActorContext context) {
                 return Uni.createFrom().item(allowed);
             }
-
-            @Override
-            public Uni<Boolean> canComment(TicketId ticketId, ActorContext context) {
+            @Override public Uni<Boolean> canComment(TicketId ticketId, ActorContext context) {
                 return Uni.createFrom().item(false);
             }
-
-            @Override
-            public Uni<Boolean> canResolve(TicketId ticketId, ActorContext context) {
+            @Override public Uni<Boolean> canResolve(TicketId ticketId, ActorContext context) {
                 return Uni.createFrom().item(false);
             }
         };
