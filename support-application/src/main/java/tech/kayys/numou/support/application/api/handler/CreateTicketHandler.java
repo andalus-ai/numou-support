@@ -40,7 +40,7 @@ public final class CreateTicketHandler implements CommandHandler<CreateTicketCom
                 command.description(),
                 clock.now());
 
-        return unitOfWork.execute(() -> ticketRepository.save(ticket)
+        return unitOfWork.execute(() -> ticketRepository.saveNew(ticket)
                 .flatMap(saved -> eventPublisher.publish(ticket.pullDomainEvents())
                         .replaceWith(saved.id())));
     }

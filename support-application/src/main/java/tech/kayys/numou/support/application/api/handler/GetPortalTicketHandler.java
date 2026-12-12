@@ -31,9 +31,8 @@ public final class GetPortalTicketHandler {
                         return Uni.createFrom().failure(
                                 new InvalidStateException("Ticket not found"));
                     }
-                    return ticketRepository.findById(query.ticketId()).flatMap(optional ->
-                            optional.filter(ticket -> ticket.tenantId().equals(actor.tenantId()))
-                                    .map(ticket -> Uni.createFrom().item(
+                    return ticketRepository.findByTenantAndId(actor.tenantId(), query.ticketId()).flatMap(optional ->
+                            optional.map(ticket -> Uni.createFrom().item(
                                             TicketResponse.fromDomain(ticket, actor.type())))
                                     .orElseGet(() -> Uni.createFrom().failure(
                                             new InvalidStateException("Ticket not found"))));

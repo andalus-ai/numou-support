@@ -80,14 +80,18 @@ class CreatePortalTicketHandlerTest {
 
     private static CreatePortalTicketHandler handler(ActorContext actor, AtomicReference<Ticket> saved) {
         TicketRepository repository = new TicketRepository() {
-            @Override public Uni<Ticket> save(Ticket ticket) {
+            @Override public Uni<Ticket> saveNew(Ticket ticket) {
                 saved.set(ticket);
                 return Uni.createFrom().item(ticket);
             }
-            @Override public Uni<Optional<Ticket>> findById(TicketId id) {
+            @Override public Uni<Ticket> save(Ticket ticket, int expectedVersion) {
+                saved.set(ticket);
+                return Uni.createFrom().item(ticket);
+            }
+            @Override public Uni<Optional<Ticket>> findByTenantAndId(TenantId tenantId, TicketId id) {
                 return Uni.createFrom().item(Optional.empty());
             }
-            @Override public Uni<List<Ticket>> findByTenantAndRequester(java.util.UUID tenantId,
+            @Override public Uni<List<Ticket>> findByTenantAndRequester(TenantId tenantId,
                     Requester requester, int offset, int limit) {
                 return Uni.createFrom().item(List.of());
             }

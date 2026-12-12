@@ -36,7 +36,7 @@ class RepositoryTicketAccessPolicyTest {
     }
 
     @Test
-    void tenantMembershipDoesNotGrantPortalAccessToAnotherTenantTicket() {
+    void tenantScopedRepositoryLookupHidesTicketsFromOtherTenants() {
         var ticket = ticket(TenantId.generate(), ParticipantId.generate(), RequesterRole.CUSTOMER);
         var policy = policy(ticket);
 
@@ -74,19 +74,14 @@ class RepositoryTicketAccessPolicyTest {
 
     private static RepositoryTicketAccessPolicy policy(Ticket ticket) {
         TicketRepository repository = new TicketRepository() {
-            @Override
-            public Uni<Ticket> save(Ticket value) {
-                return Uni.createFrom().item(value);
+            @Override public Uni<Ticket> saveNew(Ticket value) { return Uni.createFrom().item(value); }
+            @Override public Uni<Ticket> save(Ticket value, int expectedVersion) { return Uni.createFrom().item(value); }
+            @Override public Uni<Optional<Ticket>> findByTenantAndId(TenantId tenantId, TicketId id) {
+                return Uni.createFrom().item(tenantId.equals(ticket.tenantId()) && id.equals(ticket.id())
+                        ? Optional.of(ticket) : Optional.empty());
             }
-
-            @Override
-            public Uni<Optional<Ticket>> findById(TicketId id) {
-                return Uni.createFrom().item(id.equals(ticket.id()) ? Optional.of(ticket) : Optional.empty());
-            }
-
-            @Override
-            public Uni<List<Ticket>> findByTenantAndRequester(java.util.UUID tenantId, Requester requester,
-                                                               int offset, int limit) {
+            @Override public Uni<List<Ticket>> findByTenantAndRequester(TenantId tenantId, Requester requester,
+                                                                        int offset, int limit) {
                 return Uni.createFrom().item(List.of());
             }
         };

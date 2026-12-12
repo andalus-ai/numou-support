@@ -39,9 +39,8 @@ public final class ChangeTicketPriorityHandler implements CommandHandler<ChangeT
                     && actor.type() != ActorType.SYSTEM) {
                 return notFound();
             }
-            return unitOfWork.execute(() -> ticketRepository.findById(command.ticketId())
+            return unitOfWork.execute(() -> ticketRepository.findByTenantAndId(actor.tenantId(), command.ticketId())
                     .flatMap(optional -> optional
-                            .filter(ticket -> ticket.tenantId().equals(actor.tenantId()))
                             .map(ticket -> persistPriorityChange(ticket, command))
                             .orElseGet(this::notFound)));
         });
@@ -52,8 +51,9 @@ public final class ChangeTicketPriorityHandler implements CommandHandler<ChangeT
     }
 
     private Uni<Void> persistPriorityChange(Ticket ticket, ChangeTicketPriorityCommand command) {
+        int expectedVersion = ticket.getVersion();
         ticket.changePriority(command.priority(), clock.now());
-        return ticketRepository.save(ticket)
+        return ticketRepository.save(ticket, expectedVersion)
                 .flatMap(saved -> eventPublisher.publish(ticket.pullDomainEvents()));
     }
 }

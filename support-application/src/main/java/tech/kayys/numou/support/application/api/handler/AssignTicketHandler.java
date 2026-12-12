@@ -39,9 +39,8 @@ public final class AssignTicketHandler implements CommandHandler<AssignTicketCom
                     && actor.type() != ActorType.SYSTEM) {
                 return notFound();
             }
-            return unitOfWork.execute(() -> ticketRepository.findById(command.ticketId())
+            return unitOfWork.execute(() -> ticketRepository.findByTenantAndId(actor.tenantId(), command.ticketId())
                     .flatMap(optional -> optional
-                            .filter(ticket -> ticket.tenantId().equals(actor.tenantId()))
                             .map(ticket -> persistAssignment(ticket, command))
                             .orElseGet(this::notFound)));
         });
@@ -52,8 +51,9 @@ public final class AssignTicketHandler implements CommandHandler<AssignTicketCom
     }
 
     private Uni<Void> persistAssignment(Ticket ticket, AssignTicketCommand command) {
+        int expectedVersion = ticket.getVersion();
         ticket.assign(command.agentId(), clock.now());
-        return ticketRepository.save(ticket)
+        return ticketRepository.save(ticket, expectedVersion)
                 .flatMap(saved -> eventPublisher.publish(ticket.pullDomainEvents()));
     }
 }
