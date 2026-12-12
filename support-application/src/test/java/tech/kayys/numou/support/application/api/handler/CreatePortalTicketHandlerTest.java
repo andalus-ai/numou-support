@@ -91,7 +91,7 @@ class CreatePortalTicketHandlerTest {
             @Override public Uni<Optional<Ticket>> findByTenantAndId(TenantId tenantId, TicketId id) {
                 return Uni.createFrom().item(Optional.empty());
             }
-            @Override public Uni<List<Ticket>> findByTenantAndRequester(java.util.UUID tenantId,
+            @Override public Uni<List<Ticket>> findByTenantAndRequester(TenantId tenantId,
                     Requester requester, int offset, int limit) {
                 return Uni.createFrom().item(List.of());
             }
