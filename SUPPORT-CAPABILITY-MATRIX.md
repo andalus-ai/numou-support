@@ -53,8 +53,9 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [x] Keep assignment, resolution, closure, and comment timestamps aligned with the aggregate's monotonic event time.
 - [x] Cover stale timestamps and idempotent same-status commands with domain tests.
 - [x] Preserve requester-safe comment projections; internal notes remain excluded from portal responses.
-- [ ] Add explicit tenant-scoped lookup methods to the repository port and verify adapter-level tenant predicates.
-- [ ] Define optimistic concurrency/version handling in the persistence adapter and test conflicting updates.
+- [x] Replace unscoped ID lookups with `findByTenantAndId(TenantId, TicketId)` across application handlers and access policies.
+- [x] Define `saveNew` separately from version-checked `save(ticket, expectedVersion)`; document the required atomic tenant/ID/version predicate and stale-write exception.
+- [ ] Implement and integration-test adapter-level tenant predicates and optimistic concurrency when the persistence adapter is introduced.
 
 ### M2 — Persistence and reliable events
 - Add replaceable persistence adapter and migrations.
