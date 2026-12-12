@@ -52,9 +52,8 @@ public final class AddTicketCommentHandler implements CommandHandler<AddTicketCo
                 if (!allowed) {
                     return notFound();
                 }
-                return unitOfWork.execute(() -> ticketRepository.findById(command.ticketId())
+                return unitOfWork.execute(() -> ticketRepository.findByTenantAndId(actor.tenantId(), command.ticketId())
                         .flatMap(optional -> optional
-                                .filter(ticket -> ticket.tenantId().equals(actor.tenantId()))
                                 .map(ticket -> persistComment(ticket, command))
                                 .orElseGet(this::notFound)));
             });
@@ -62,6 +61,7 @@ public final class AddTicketCommentHandler implements CommandHandler<AddTicketCo
     }
 
     private Uni<Void> persistComment(Ticket ticket, AddTicketCommentCommand command) {
+        int expectedVersion = ticket.getVersion();
         var now = clock.now();
         TicketComment comment = new TicketComment(
                 UUID.randomUUID(),
@@ -71,7 +71,7 @@ public final class AddTicketCommentHandler implements CommandHandler<AddTicketCo
                 now
         );
         ticket.addComment(comment, now);
-        return ticketRepository.save(ticket)
+        return ticketRepository.save(ticket, expectedVersion)
                 .flatMap(saved -> eventPublisher.publish(ticket.pullDomainEvents()));
     }
 
