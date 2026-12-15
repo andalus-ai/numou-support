@@ -2,6 +2,7 @@ package tech.kayys.numou.support.adapter.persistence;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -34,9 +35,9 @@ public class JdbcSupportEventPublisher implements EventPublisher {
     private final ObjectMapper objectMapper;
 
     @Inject
-    public JdbcSupportEventPublisher(DataSource dataSource, ObjectMapper objectMapper) {
+    public JdbcSupportEventPublisher(DataSource dataSource) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource cannot be null");
-        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper cannot be null");
+        this.objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
     }
 
     @Override
