@@ -55,12 +55,15 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [x] Preserve requester-safe comment projections; internal notes remain excluded from portal responses.
 - [x] Replace unscoped ID lookups with `findByTenantAndId(TenantId, TicketId)` across application handlers and access policies.
 - [x] Define `saveNew` separately from version-checked `save(ticket, expectedVersion)`; document the required atomic tenant/ID/version predicate and stale-write exception.
-- [ ] Implement and integration-test adapter-level tenant predicates and optimistic concurrency when the persistence adapter is introduced.
+- [x] Implement PostgreSQL tenant-scoped ticket/comment persistence with atomic expected-version updates.
+- [ ] Add PostgreSQL integration tests for cross-tenant isolation, stale-write conflicts, and comment persistence.
 
-### M2 — Persistence and reliable events
-- Add replaceable persistence adapter and migrations.
-- Persist ticket state and outbox events atomically.
-- Add idempotent command/channel ingestion and replay tests.
+### M2 — Persistence and reliable events (in progress)
+- [x] Add replaceable PostgreSQL ticket/comment persistence and Flyway schema migration.
+- [x] Persist ticket changes and domain-event outbox rows in one JTA Unit of Work.
+- [ ] Prove transaction rollback, tenant isolation, and optimistic concurrency with PostgreSQL integration tests.
+- [ ] Add outbox relay lease fencing, retry/backoff, dead-letter handling, and operator-audited replay.
+- [ ] Add idempotent command/channel ingestion and replay tests.
 
 ### M3 — Queue, routing, and SLA
 - Add queues, assignment eligibility, routing policies, calendars, SLA clocks, breach facts, and escalation.

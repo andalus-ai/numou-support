@@ -135,6 +135,33 @@ class TicketTest {
         assertEquals(eventCount, ticket.getDomainEvents().size());
     }
 
+    @Test
+    void rehydrateRestoresPersistedStateWithoutRaisingFreshEvents() {
+        Ticket original = newTicket();
+        UserId agent = UserId.newId();
+        original.changeStatus(TicketStatus.OPEN, null, LATER);
+        original.assign(agent, LATER);
+        original.addComment(new TicketComment(
+                UUID.randomUUID(), agent, "Persisted reply", false, LATER), LATER);
+        original.pullDomainEvents();
+
+        Ticket restored = Ticket.rehydrate(
+                original.id(), original.tenantId(), original.requester(), original.type(),
+                original.priority(), original.subject(), original.description(), original.status(),
+                original.waitingReason(), original.assignedAgentId(), original.assignedAt(),
+                original.resolvedAt(), original.closedAt(), original.comments(),
+                original.getCreatedAt(), original.getUpdatedAt(), original.getVersion());
+
+        assertEquals(original.id(), restored.id());
+        assertEquals(original.tenantId(), restored.tenantId());
+        assertEquals(original.status(), restored.status());
+        assertEquals(original.assignedAgentId(), restored.assignedAgentId());
+        assertEquals(original.comments(), restored.comments());
+        assertEquals(original.getVersion(), restored.getVersion());
+        assertEquals(original.getUpdatedAt(), restored.getUpdatedAt());
+        assertEquals(java.util.List.of(), restored.pullDomainEvents());
+    }
+
     private Ticket newTicket() {
         return Ticket.create(TicketId.generate(), TenantId.generate(),
                 new Requester.Anonymous("email:customer@example.test"),

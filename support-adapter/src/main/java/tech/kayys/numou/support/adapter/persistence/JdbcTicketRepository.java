@@ -1,0 +1,304 @@
+package tech.kayys.numou.support.adapter.persistence;
+
+import io.smallrye.mutiny.Uni;
+import io.smallrye.mutiny.infrastructure.Infrastructure;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import tech.kayys.numou.ecosystem.domain.identifier.ParticipantId;
+import tech.kayys.numou.foundation.domain.tenant.TenantId;
+import tech.kayys.numou.identity.domain.user.UserId;
+import tech.kayys.numou.support.application.port.TicketConcurrencyException;
+import tech.kayys.numou.support.application.port.TicketRepository;
+import tech.kayys.numou.support.domain.ticket.*;
+
+import javax.sql.DataSource;
+import java.sql.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+/** PostgreSQL adapter. Every read and write includes the tenant predicate. */
+@ApplicationScoped
+public class JdbcTicketRepository implements TicketRepository {
+    private final DataSource dataSource;
+
+    @Inject
+    public JdbcTicketRepository(DataSource dataSource) {
+        this.dataSource = Objects.requireNonNull(dataSource, "dataSource cannot be null");
+    }
+
+    @Override
+    public Uni<Ticket> saveNew(Ticket ticket) {
+        Objects.requireNonNull(ticket, "ticket cannot be null");
+        return blocking(() -> {
+            if (ticket.getVersion() != 0) {
+                throw new IllegalArgumentException("A new ticket must start at version zero");
+            }
+            String sql = """
+                    INSERT INTO support_ticket (
+                        ticket_id, tenant_id, requester_kind, requester_participant_id,
+                        requester_role, requester_external_reference, ticket_type, priority,
+                        status, waiting_reason, assigned_agent_id, assigned_at, resolved_at,
+                        closed_at, subject, description, created_at, updated_at, version
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """;
+            try (Connection c = dataSource.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
+                bindTicket(ps, ticket, 1);
+                ps.executeUpdate();
+                insertMissingComments(c, ticket);
+                return ticket;
+            } catch (SQLException e) {
+                throw persistenceFailure("insert ticket", e);
+            }
+        });
+    }
+
+    @Override
+    public Uni<Ticket> save(Ticket ticket, int expectedVersion) {
+        Objects.requireNonNull(ticket, "ticket cannot be null");
+        if (expectedVersion < 0 || ticket.getVersion() < expectedVersion) {
+            return Uni.createFrom().failure(new IllegalArgumentException("Invalid expected ticket version"));
+        }
+        return blocking(() -> {
+            String sql = """
+                    UPDATE support_ticket SET requester_kind = ?, requester_participant_id = ?,
+                        requester_role = ?, requester_external_reference = ?, ticket_type = ?,
+                        priority = ?, status = ?, waiting_reason = ?, assigned_agent_id = ?,
+                        assigned_at = ?, resolved_at = ?, closed_at = ?, subject = ?, description = ?,
+                        updated_at = ?, version = ?
+                    WHERE tenant_id = ? AND ticket_id = ? AND version = ?
+                    """;
+            try (Connection c = dataSource.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
+                int i = bindMutableTicket(ps, ticket, 1);
+                ps.setObject(i++, ticket.tenantId().value());
+                ps.setObject(i++, ticket.id().value());
+                ps.setInt(i, expectedVersion);
+                if (ps.executeUpdate() != 1) {
+                    throw new TicketConcurrencyException(
+                            "Ticket changed concurrently or is no longer available in this tenant");
+                }
+                insertMissingComments(c, ticket);
+                return ticket;
+            } catch (TicketConcurrencyException e) {
+                throw e;
+            } catch (SQLException e) {
+                throw persistenceFailure("update ticket", e);
+            }
+        });
+    }
+
+    @Override
+    public Uni<Optional<Ticket>> findByTenantAndId(TenantId tenantId, TicketId ticketId) {
+        Objects.requireNonNull(tenantId, "tenantId cannot be null");
+        Objects.requireNonNull(ticketId, "ticketId cannot be null");
+        return blocking(() -> {
+            String sql = "SELECT * FROM support_ticket WHERE tenant_id = ? AND ticket_id = ?";
+            try (Connection c = dataSource.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
+                ps.setObject(1, tenantId.value());
+                ps.setObject(2, ticketId.value());
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Optional.of(readTicket(c, rs)) : Optional.empty();
+                }
+            } catch (SQLException e) {
+                throw persistenceFailure("load ticket", e);
+            }
+        });
+    }
+
+    @Override
+    public Uni<List<Ticket>> findByTenantAndRequester(
+            TenantId tenantId, Requester requester, int offset, int limit) {
+        Objects.requireNonNull(tenantId, "tenantId cannot be null");
+        Objects.requireNonNull(requester, "requester cannot be null");
+        if (offset < 0 || limit < 1 || limit > 500) {
+            return Uni.createFrom().failure(new IllegalArgumentException("Invalid ticket page bounds"));
+        }
+        return blocking(() -> {
+            String predicate = requester instanceof Requester.Party
+                    ? "requester_kind = 'PARTY' AND requester_participant_id = ? AND requester_role = ?"
+                    : "requester_kind = 'ANONYMOUS' AND requester_external_reference = ?";
+            String sql = "SELECT * FROM support_ticket WHERE tenant_id = ? AND " + predicate
+                    + " ORDER BY created_at DESC, ticket_id DESC OFFSET ? LIMIT ?";
+            try (Connection c = dataSource.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
+                ps.setObject(1, tenantId.value());
+                int pageParameter;
+                if (requester instanceof Requester.Party party) {
+                    ps.setObject(2, party.participantId().value());
+                    ps.setString(3, party.role().name());
+                    pageParameter = 4;
+                } else {
+                    ps.setString(2, ((Requester.Anonymous) requester).externalReference());
+                    pageParameter = 3;
+                }
+                ps.setInt(pageParameter++, offset);
+                ps.setInt(pageParameter, limit);
+                List<Ticket> tickets = new ArrayList<>();
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) tickets.add(readTicket(c, rs));
+                }
+                return List.copyOf(tickets);
+            } catch (SQLException e) {
+                throw persistenceFailure("list requester tickets", e);
+            }
+        });
+    }
+
+    private Ticket readTicket(Connection c, ResultSet rs) throws SQLException {
+        UUID ticketId = rs.getObject("ticket_id", UUID.class);
+        String requesterKind = rs.getString("requester_kind");
+        Requester requester = "PARTY".equals(requesterKind)
+                ? new Requester.Party(
+                        ParticipantId.of(rs.getObject("requester_participant_id", UUID.class)),
+                        RequesterRole.valueOf(rs.getString("requester_role")))
+                : new Requester.Anonymous(rs.getString("requester_external_reference"));
+        UUID assigned = rs.getObject("assigned_agent_id", UUID.class);
+        return Ticket.rehydrate(
+                TicketId.of(ticketId),
+                TenantId.of(rs.getObject("tenant_id", UUID.class)),
+                requester,
+                TicketType.valueOf(rs.getString("ticket_type")),
+                TicketPriority.valueOf(rs.getString("priority")),
+                rs.getString("subject"),
+                rs.getString("description"),
+                TicketStatus.valueOf(rs.getString("status")),
+                nullableEnum(rs.getString("waiting_reason"), WaitingReason.class),
+                assigned == null ? null : UserId.of(assigned),
+                instant(rs, "assigned_at"),
+                instant(rs, "resolved_at"),
+                instant(rs, "closed_at"),
+                readComments(c, rs.getObject("tenant_id", UUID.class), ticketId),
+                rs.getTimestamp("created_at").toInstant(),
+                rs.getTimestamp("updated_at").toInstant(),
+                rs.getInt("version"));
+    }
+
+    private List<TicketComment> readComments(Connection c, UUID tenantId, UUID ticketId) throws SQLException {
+        String sql = """
+                SELECT comment_id, author_id, body, internal, created_at
+                FROM support_ticket_comment
+                WHERE tenant_id = ? AND ticket_id = ?
+                ORDER BY created_at, comment_id
+                """;
+        List<TicketComment> comments = new ArrayList<>();
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setObject(1, tenantId);
+            ps.setObject(2, ticketId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) comments.add(new TicketComment(
+                        rs.getObject("comment_id", UUID.class),
+                        UserId.of(rs.getObject("author_id", UUID.class)),
+                        rs.getString("body"),
+                        rs.getBoolean("internal"),
+                        rs.getTimestamp("created_at").toInstant()));
+            }
+        }
+        return List.copyOf(comments);
+    }
+
+    private void insertMissingComments(Connection c, Ticket ticket) throws SQLException {
+        String sql = """
+                INSERT INTO support_ticket_comment
+                    (comment_id, tenant_id, ticket_id, author_id, body, internal, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (comment_id) DO NOTHING
+                """;
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            for (TicketComment comment : ticket.comments()) {
+                ps.setObject(1, comment.commentId());
+                ps.setObject(2, ticket.tenantId().value());
+                ps.setObject(3, ticket.id().value());
+                ps.setObject(4, comment.authorId().value());
+                ps.setString(5, comment.body());
+                ps.setBoolean(6, comment.internal());
+                ps.setTimestamp(7, Timestamp.from(comment.createdAt()));
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
+    private void bindTicket(PreparedStatement ps, Ticket ticket, int start) throws SQLException {
+        int i = start;
+        ps.setObject(i++, ticket.id().value());
+        ps.setObject(i++, ticket.tenantId().value());
+        if (ticket.requester() instanceof Requester.Party party) {
+            ps.setString(i++, "PARTY");
+            ps.setObject(i++, party.participantId().value());
+            ps.setString(i++, party.role().name());
+            ps.setNull(i++, Types.VARCHAR);
+        } else {
+            ps.setString(i++, "ANONYMOUS");
+            ps.setNull(i++, Types.OTHER);
+            ps.setNull(i++, Types.VARCHAR);
+            ps.setString(i++, ((Requester.Anonymous) ticket.requester()).externalReference());
+        }
+        ps.setString(i++, ticket.type().name());
+        ps.setString(i++, ticket.priority().name());
+        ps.setString(i++, ticket.status().name());
+        ps.setString(i++, ticket.waitingReason() == null ? null : ticket.waitingReason().name());
+        ps.setObject(i++, ticket.assignedAgentId() == null ? null : ticket.assignedAgentId().value());
+        setInstant(ps, i++, ticket.assignedAt());
+        setInstant(ps, i++, ticket.resolvedAt());
+        setInstant(ps, i++, ticket.closedAt());
+        ps.setString(i++, ticket.subject());
+        ps.setString(i++, ticket.description());
+        setInstant(ps, i++, ticket.createdAt());
+        setInstant(ps, i++, ticket.updatedAt());
+        ps.setInt(i, ticket.getVersion());
+    }
+
+    private int bindMutableTicket(PreparedStatement ps, Ticket ticket, int i) throws SQLException {
+        if (ticket.requester() instanceof Requester.Party party) {
+            ps.setString(i++, "PARTY");
+            ps.setObject(i++, party.participantId().value());
+            ps.setString(i++, party.role().name());
+            ps.setNull(i++, Types.VARCHAR);
+        } else {
+            ps.setString(i++, "ANONYMOUS");
+            ps.setNull(i++, Types.OTHER);
+            ps.setNull(i++, Types.VARCHAR);
+            ps.setString(i++, ((Requester.Anonymous) ticket.requester()).externalReference());
+        }
+        ps.setString(i++, ticket.type().name());
+        ps.setString(i++, ticket.priority().name());
+        ps.setString(i++, ticket.status().name());
+        ps.setString(i++, ticket.waitingReason() == null ? null : ticket.waitingReason().name());
+        ps.setObject(i++, ticket.assignedAgentId() == null ? null : ticket.assignedAgentId().value());
+        setInstant(ps, i++, ticket.assignedAt());
+        setInstant(ps, i++, ticket.resolvedAt());
+        setInstant(ps, i++, ticket.closedAt());
+        ps.setString(i++, ticket.subject());
+        ps.setString(i++, ticket.description());
+        setInstant(ps, i++, ticket.updatedAt());
+        ps.setInt(i++, ticket.getVersion());
+        return i;
+    }
+
+    private static void setInstant(PreparedStatement ps, int index, java.time.Instant value) throws SQLException {
+        if (value == null) ps.setNull(index, Types.TIMESTAMP_WITH_TIMEZONE);
+        else ps.setTimestamp(index, Timestamp.from(value));
+    }
+
+    private static java.time.Instant instant(ResultSet rs, String column) throws SQLException {
+        Timestamp value = rs.getTimestamp(column);
+        return value == null ? null : value.toInstant();
+    }
+
+    private static <E extends Enum<E>> E nullableEnum(String value, Class<E> type) {
+        return value == null ? null : Enum.valueOf(type, value);
+    }
+
+    private static RuntimeException persistenceFailure(String operation, SQLException cause) {
+        return new IllegalStateException("Could not " + operation, cause);
+    }
+
+    private static <T> Uni<T> blocking(java.util.concurrent.Callable<T> work) {
+        return Uni.createFrom().item(() -> {
+            try { return work.call(); }
+            catch (RuntimeException e) { throw e; }
+            catch (Exception e) { throw new IllegalStateException(e); }
+        }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+    }
+}

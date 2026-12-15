@@ -58,6 +58,41 @@ public final class Ticket extends AbstractAggregateRoot<TicketId> {
         return new Ticket(id, tenantId, requester, type, priority, subject, description, occurredAt);
     }
 
+    /**
+     * Reconstitutes persisted state without raising new domain events.
+     * Persistence adapters must only call this with a complete, validated snapshot.
+     */
+    public static Ticket rehydrate(TicketId id, TenantId tenantId, Requester requester,
+                                   TicketType type, TicketPriority priority, String subject,
+                                   String description, TicketStatus status, WaitingReason waitingReason,
+                                   UserId assignedAgentId, Instant assignedAt, Instant resolvedAt,
+                                   Instant closedAt, List<TicketComment> comments, Instant createdAt,
+                                   Instant updatedAt, int version) {
+        Objects.requireNonNull(status, "status cannot be null");
+        Objects.requireNonNull(comments, "comments cannot be null");
+        Objects.requireNonNull(createdAt, "createdAt cannot be null");
+        Objects.requireNonNull(updatedAt, "updatedAt cannot be null");
+        if (version < 0) {
+            throw new IllegalArgumentException("version cannot be negative");
+        }
+        if (updatedAt.isBefore(createdAt)) {
+            throw new IllegalArgumentException("updatedAt cannot be before createdAt");
+        }
+        Ticket ticket = new Ticket(id, tenantId, requester, type, priority, subject, description, createdAt);
+        ticket.status = status;
+        ticket.waitingReason = waitingReason;
+        ticket.assignedAgentId = assignedAgentId;
+        ticket.assignedAt = assignedAt;
+        ticket.resolvedAt = resolvedAt;
+        ticket.closedAt = closedAt;
+        ticket.comments.addAll(comments);
+        ticket.setCreatedAt(createdAt);
+        ticket.setUpdatedAt(updatedAt);
+        ticket.setVersion(version);
+        ticket.clearEvents();
+        return ticket;
+    }
+
     public TenantId tenantId() { return tenantId; }
     public Requester requester() { return requester; }
     public TicketType type() { return type; }

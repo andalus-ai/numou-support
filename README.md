@@ -11,7 +11,7 @@ Numou Support owns support interactions and their lifecycle. It can be embedded 
 | `support-domain` | Ticket aggregate, requester identity reference, ticket lifecycle, comments, domain events, and knowledge article model. |
 | `support-application` | Commands, queries, authorization policies, repository and integration ports, email-to-ticket and notification orchestration. |
 | `support-api` | HTTP resources and transport-level DTOs. |
-| `support-adapter` | Runtime adapters for verified actor and Party/Participant resolution. |
+| `support-adapter` | Verified actor resolution, PostgreSQL ticket/comment persistence, transactional outbox append, and runtime wiring. |
 | `bom` | Platform dependency and module version alignment. |
 
 ## Core ownership
