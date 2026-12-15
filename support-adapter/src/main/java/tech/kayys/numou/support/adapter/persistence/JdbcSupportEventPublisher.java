@@ -52,8 +52,8 @@ public class JdbcSupportEventPublisher implements EventPublisher {
         String tenantSql = "SELECT tenant_id FROM support_ticket WHERE ticket_id = ?";
         String insertSql = """
                 INSERT INTO support_outbox_event
-                    (event_id, tenant_id, aggregate_type, aggregate_id, event_type, payload, occurred_at)
-                VALUES (?, ?, 'SupportTicket', ?, ?, CAST(? AS jsonb), ?)
+                    (event_id, tenant_id, aggregate_type, aggregate_id, event_type, schema_version, payload, occurred_at)
+                VALUES (?, ?, 'SupportTicket', ?, ?, 1, CAST(? AS jsonb), ?)
                 ON CONFLICT (event_id) DO NOTHING
                 """;
         try (Connection c = dataSource.getConnection()) {
