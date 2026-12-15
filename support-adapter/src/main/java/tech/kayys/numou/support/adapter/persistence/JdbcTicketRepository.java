@@ -216,11 +216,33 @@ public class JdbcTicketRepository implements TicketRepository {
     }
 
     private void bindTicket(PreparedStatement ps, Ticket ticket, int start) throws SQLException {
-        int i = bindMutableTicket(ps, ticket, start);
+        int i = start;
         ps.setObject(i++, ticket.id().value());
         ps.setObject(i++, ticket.tenantId().value());
-        // bindMutableTicket starts with mutable fields, so insert order is assembled explicitly below.
-        throw new IllegalStateException("unreachable");
+        if (ticket.requester() instanceof Requester.Party party) {
+            ps.setString(i++, "PARTY");
+            ps.setObject(i++, party.participantId().value());
+            ps.setString(i++, party.role().name());
+            ps.setNull(i++, Types.VARCHAR);
+        } else {
+            ps.setString(i++, "ANONYMOUS");
+            ps.setNull(i++, Types.OTHER);
+            ps.setNull(i++, Types.VARCHAR);
+            ps.setString(i++, ((Requester.Anonymous) ticket.requester()).externalReference());
+        }
+        ps.setString(i++, ticket.type().name());
+        ps.setString(i++, ticket.priority().name());
+        ps.setString(i++, ticket.status().name());
+        ps.setString(i++, ticket.waitingReason() == null ? null : ticket.waitingReason().name());
+        ps.setObject(i++, ticket.assignedAgentId() == null ? null : ticket.assignedAgentId().value());
+        setInstant(ps, i++, ticket.assignedAt());
+        setInstant(ps, i++, ticket.resolvedAt());
+        setInstant(ps, i++, ticket.closedAt());
+        ps.setString(i++, ticket.subject());
+        ps.setString(i++, ticket.description());
+        setInstant(ps, i++, ticket.createdAt());
+        setInstant(ps, i++, ticket.updatedAt());
+        ps.setInt(i, ticket.getVersion());
     }
 
     private int bindMutableTicket(PreparedStatement ps, Ticket ticket, int i) throws SQLException {
