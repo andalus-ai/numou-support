@@ -1,7 +1,5 @@
 package tech.kayys.numou.support.adapter.persistence;
 
-import io.smallrye.mutiny.Uni;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,11 +43,6 @@ class JdbcTicketRepositoryPostgresTest {
                 .locations("classpath:db/migration")
                 .load()
                 .migrate();
-    }
-
-    @AfterAll
-    static void closeContainer() {
-        POSTGRES.stop();
     }
 
     @BeforeEach
