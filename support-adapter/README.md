@@ -1,6 +1,17 @@
-# Support security adapter
+# Support adapters
 
-This module composes Support with the shared Identity, Ecosystem, and Security capabilities.
+This module contains replaceable runtime adapters for verified actor resolution and PostgreSQL persistence.
+
+## PostgreSQL persistence
+
+- `JdbcTicketRepository` persists ticket aggregates and comments.
+- Every ticket read and update includes `tenant_id`; requester listing is tenant-scoped.
+- Updates use `WHERE tenant_id = ? AND ticket_id = ? AND version = ?` and raise `TicketConcurrencyException` when the expected version no longer matches.
+- `V1__support_ticket_and_outbox.sql` creates tenant-scoped ticket/comment tables and the durable support event outbox.
+- `JdbcSupportEventPublisher` appends domain events to the outbox. It does not publish to a broker in the command path.
+- `TransactionalSupportUnitOfWork` keeps repository writes and outbox inserts in one JTA transaction. A failed outbox insert therefore rolls back the ticket change.
+
+The outbox append path is implemented here; delivery leasing, retry scheduling, dead-letter operations, replay audit, and broker publication are a subsequent M2 increment. Do not treat an outbox row as delivered until a relay acknowledges it.
 
 ## Actor resolution
 
@@ -13,21 +24,17 @@ This module composes Support with the shared Identity, Ecosystem, and Security c
 5. `PartyIdentityAssociationRepository` for an explicit active issuer + subject to Party link.
 6. `SupportPartyParticipantResolver` for a tenant-verified Party-to-Participant mapping and requester role.
 
-The provider fails closed when any required identity, tenant, membership, association, or mapping evidence is absent or inconsistent. It does not trust request-body user IDs, tenant headers, arbitrary JWT groups, or a PartyId/ParticipantId UUID coincidence.
+The provider fails closed when required identity, tenant, membership, association, or mapping evidence is absent or inconsistent. It does not trust request-body user IDs, tenant headers, arbitrary JWT groups, or a PartyId/ParticipantId UUID coincidence.
 
 ## Permission mapping
-
-The initial Support permission codes are:
 
 - `support.ticket.manage` or `support.ticket.admin` -> `MANAGER`
 - `support.ticket.resolve` -> `AGENT`
 
-All other authenticated users must resolve through the Party identity association and tenant-specific participant mapping. Only `CUSTOMER` and `PARTNER` requester roles are mapped to portal actors. Other requester roles are denied until an explicit Support policy is added.
-
-These codes must be granted through Identity's tenant-scoped role/permission model; token groups alone do not grant Support staff access.
+All other authenticated users must resolve through the Party identity association and tenant-specific participant mapping. Only `CUSTOMER` and `PARTNER` requester roles are mapped to portal actors. Token groups alone do not grant Support staff access.
 
 ## Deployment composition
 
-The runtime must include the shared Identity adapter and Security adapter so their CDI providers are available. A deployment that enables customer/partner portal access must also provide a concrete `SupportPartyParticipantResolver` backed by authoritative Party/participant relationship data. This resolver is intentionally optional at CDI startup so deployments without portal linking can still serve staff workflows; portal actor resolution is denied when it is absent.
+The runtime must include the shared Identity adapter and Security adapter. A deployment enabling customer/partner portal access must also provide a concrete `SupportPartyParticipantResolver` backed by authoritative Party/participant relationship data. Portal actor resolution is denied when it is absent.
 
-The provider never maps service principals to `SYSTEM`. Trusted system workflows require a separate, explicit application entry point and authorization policy.
+The runtime must configure a PostgreSQL datasource and run the Support Flyway migration before accepting traffic. The parent `numou-framework` and sibling capability artifacts must be available at the versions declared by this repository.
