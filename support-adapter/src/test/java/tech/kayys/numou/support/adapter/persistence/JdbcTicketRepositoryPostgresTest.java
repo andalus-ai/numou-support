@@ -120,6 +120,32 @@ class JdbcTicketRepositoryPostgresTest {
         assertEquals(party, result.getFirst().requester());
     }
 
+    @Test
+    void domainEventsAreAppendedWithThePersistedTenantAndStableEventId() throws Exception {
+        TenantId tenant = TenantId.generate();
+        Ticket ticket = newTicket(tenant, requester());
+        repository.saveNew(ticket).await().indefinitely();
+
+        var publisher = new JdbcSupportEventPublisher(
+                dataSource, new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules());
+        var events = ticket.pullDomainEvents();
+        publisher.publish(events).await().indefinitely();
+        publisher.publish(events).await().indefinitely();
+
+        try (Connection connection = dataSource.getConnection();
+             var statement = connection.prepareStatement(
+                     "SELECT tenant_id, aggregate_id, event_type FROM support_outbox_event WHERE event_id = ?")) {
+            statement.setObject(1, events.getFirst().eventId());
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(tenant.value(), rows.getObject("tenant_id", java.util.UUID.class));
+                assertEquals(ticket.id().value(), rows.getObject("aggregate_id", java.util.UUID.class));
+                assertEquals("support.ticket-created", rows.getString("event_type"));
+                assertFalse(rows.next(), "the same event id must be appended only once");
+            }
+        }
+    }
+
     private static Requester.Party requester() {
         return new Requester.Party(ParticipantId.generate(), RequesterRole.CUSTOMER);
     }
