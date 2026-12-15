@@ -117,19 +117,23 @@ public class JdbcTicketRepository implements TicketRepository {
         }
         return blocking(() -> {
             String predicate = requester instanceof Requester.Party
-                    ? "requester_kind = 'PARTY' AND requester_participant_id = ?"
+                    ? "requester_kind = 'PARTY' AND requester_participant_id = ? AND requester_role = ?"
                     : "requester_kind = 'ANONYMOUS' AND requester_external_reference = ?";
             String sql = "SELECT * FROM support_ticket WHERE tenant_id = ? AND " + predicate
                     + " ORDER BY created_at DESC, ticket_id DESC OFFSET ? LIMIT ?";
             try (Connection c = dataSource.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
                 ps.setObject(1, tenantId.value());
+                int pageParameter;
                 if (requester instanceof Requester.Party party) {
                     ps.setObject(2, party.participantId().value());
+                    ps.setString(3, party.role().name());
+                    pageParameter = 4;
                 } else {
                     ps.setString(2, ((Requester.Anonymous) requester).externalReference());
+                    pageParameter = 3;
                 }
-                ps.setInt(3, offset);
-                ps.setInt(4, limit);
+                ps.setInt(pageParameter++, offset);
+                ps.setInt(pageParameter, limit);
                 List<Ticket> tickets = new ArrayList<>();
                 try (ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) tickets.add(readTicket(c, rs));
