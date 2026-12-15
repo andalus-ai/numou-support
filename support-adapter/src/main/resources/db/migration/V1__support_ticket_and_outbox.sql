@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS support_outbox_event (
     aggregate_type VARCHAR(64) NOT NULL,
     aggregate_id UUID NOT NULL,
     event_type VARCHAR(128) NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1 CHECK (schema_version >= 1),
     payload JSONB NOT NULL,
     occurred_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
