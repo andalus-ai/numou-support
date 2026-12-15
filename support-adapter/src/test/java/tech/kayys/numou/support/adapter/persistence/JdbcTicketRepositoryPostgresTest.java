@@ -126,8 +126,7 @@ class JdbcTicketRepositoryPostgresTest {
         Ticket ticket = newTicket(tenant, requester());
         repository.saveNew(ticket).await().indefinitely();
 
-        var publisher = new JdbcSupportEventPublisher(
-                dataSource, new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules());
+        var publisher = new JdbcSupportEventPublisher(dataSource);
         var events = ticket.pullDomainEvents();
         publisher.publish(events).await().indefinitely();
         publisher.publish(events).await().indefinitely();
