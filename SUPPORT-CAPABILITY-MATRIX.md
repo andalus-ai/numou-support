@@ -64,6 +64,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [x] Define the M2.2 delivery contract: at-least-once semantics, claim/ack fencing, retry policy, dead-lettering, replay audit requirements, and validation gates.
 - [x] Add PostgreSQL migration for monotonic lease generation, bounded per-event attempts, error metadata, and replay counters.
 - [x] Implement PostgreSQL lease claim/ack/failure persistence with monotonic fencing and expired-exhausted lease dead-lettering.
+- [x] Add capped exponential full-jitter retry policy and unit tests.
 - [ ] Implement scheduled relay against the shared Numou transport SPI.
 - [ ] Add append-only replay audit storage and tenant-authorized replay operation.
 - [x] Add PostgreSQL Testcontainers coverage for concurrent claimers, stale-worker fencing, last-attempt dead-lettering, and expired exhausted-lease recovery (execution pending).
