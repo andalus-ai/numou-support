@@ -65,9 +65,11 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [x] Add PostgreSQL migration for monotonic lease generation, bounded per-event attempts, error metadata, and replay counters.
 - [x] Implement PostgreSQL lease claim/ack/failure persistence with monotonic fencing and expired-exhausted lease dead-lettering.
 - [x] Add capped exponential full-jitter retry policy and unit tests.
+- [x] Add V3 append-only replay audit schema, tenant-scoped replay persistence, and PostgreSQL tests for tenant mismatch and audit immutability.
 - [ ] Implement scheduled relay against the shared Numou transport SPI.
-- [ ] Add append-only replay audit storage and tenant-authorized replay operation.
+- [x] Add append-only replay audit storage and tenant-scoped atomic replay persistence (application authorization remains pending).
 - [x] Add PostgreSQL Testcontainers coverage for concurrent claimers, stale-worker fencing, last-attempt dead-lettering, and expired exhausted-lease recovery (execution pending).
+- [ ] Add application-level replay permission enforcement before exposing replay to operators.
 - [ ] Prove broker redelivery, replay audit atomicity, and JTA rollback with integrated Quarkus/PostgreSQL tests.
 - [ ] Add idempotent command/channel ingestion and consumer replay tests.
 
