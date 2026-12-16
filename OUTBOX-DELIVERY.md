@@ -43,7 +43,7 @@ Replay is an operator action, never an automatic retry shortcut. It must:
 - increment `replay_count` and set `last_replayed_at`;
 - clear terminal delivery state and schedule the event for a new claim without changing its immutable event identity or payload.
 
-The audit record and replay state change must commit atomically. Replay must not allow an operator to change tenant ownership, event type, aggregate identity, or payload.
+The audit record and replay state change must commit atomically. Replay must not allow an operator to change tenant ownership, event type, aggregate identity, or payload. Migration V3 adds an append-only audit table enforced by a database trigger. `JdbcSupportOutboxReplayRepository` scopes the transition by tenant and event, records the verified operator ID and mandatory reason in the same SQL statement, resets the attempt budget, and leaves the event identity and payload untouched. The application caller remains responsible for verifying the operator's tenant membership and explicit outbox-replay permission before invoking the adapter; the repository does not grant or infer authorization.
 
 ## Required validation before enabling the worker
 
@@ -59,4 +59,4 @@ The audit record and replay state change must commit atomically. Replay must not
 
 The current schema already has `claim_token`, `claimed_until`, `attempts`, `available_at`, `published_at`, and `dead_lettered_at`. Migration V2 adds a monotonic lease generation, bounded per-event attempt limit, error metadata, and replay counters.
 
-The current repository now provides a PostgreSQL lease repository for bounded claims, lease-fenced acknowledgement, retry release, and dead-letter transition; a capped full-jitter retry policy; and Testcontainers/unit test coverage for concurrent claimers, stale leases, exhausted attempts, and retry bounds. The scheduled relay, shared Numou transport adapter, append-only replay audit table, operator authorization flow, and JTA rollback proof remain unimplemented. Do not enable a background publisher until the shared transport contract and those validations are complete.
+The current repository now provides a PostgreSQL lease repository for bounded claims, lease-fenced acknowledgement, retry release, and dead-letter transition; a capped full-jitter retry policy; and tenant-scoped replay persistence with append-only audit evidence. Testcontainers/unit test coverage has been added for concurrent claimers, stale leases, exhausted attempts, retry bounds, tenant-scoped replay, and audit immutability; execution remains pending. The scheduled relay, shared Numou transport adapter, application-level replay authorization/use case, and JTA rollback proof remain unimplemented. Do not enable a background publisher until the shared transport contract and those validations are complete.
