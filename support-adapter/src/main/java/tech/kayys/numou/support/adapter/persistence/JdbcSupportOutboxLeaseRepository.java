@@ -26,7 +26,20 @@ import java.util.UUID;
 @ApplicationScoped
 public class JdbcSupportOutboxLeaseRepository {
     private static final String CLAIM_SQL = """
-            WITH candidates AS (
+            WITH exhausted AS (
+                UPDATE support_outbox_event
+                SET dead_lettered_at = clock_timestamp(),
+                    dead_letter_reason = COALESCE(last_error, 'Maximum delivery attempts exhausted'),
+                    claim_token = NULL,
+                    claimed_until = NULL
+                WHERE published_at IS NULL
+                  AND dead_lettered_at IS NULL
+                  AND attempts >= max_attempts
+                  AND claim_token IS NOT NULL
+                  AND claimed_until <= clock_timestamp()
+                RETURNING event_id
+            ),
+            candidates AS (
                 SELECT event_id
                 FROM support_outbox_event
                 WHERE published_at IS NULL
