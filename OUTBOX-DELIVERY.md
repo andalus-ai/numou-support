@@ -30,7 +30,7 @@ A worker may acknowledge only its own current lease. Acknowledge by setting `pub
 ## Retry and dead-letter policy
 
 - The claim increments `attempts`; the configured `max_attempts` is bounded to 1–100.
-- On a transient failure, clear the lease and set `available_at` using capped exponential backoff with full jitter. The calculation belongs in the relay policy, not in SQL.
+- On a transient failure, clear the lease and set `available_at` using capped exponential backoff with full jitter. `SupportOutboxRetryPolicy` implements a transport-independent delay calculation; the future relay supplies `now + delay` to the lease repository. The calculation does not belong in SQL.
 - Persist a bounded, sanitized `last_error` and `last_error_at`. Do not persist credentials, tokens, full HTTP headers, or unredacted payloads.
 - When the current attempt reaches `max_attempts`, clear the lease and set `dead_lettered_at` plus a sanitized `dead_letter_reason`.
 - Do not silently discard poison events. Dead-letter state must be observable and alertable.
@@ -43,7 +43,7 @@ Replay is an operator action, never an automatic retry shortcut. It must:
 - increment `replay_count` and set `last_replayed_at`;
 - clear terminal delivery state and schedule the event for a new claim without changing its immutable event identity or payload.
 
-The audit record and replay state change must commit atomically. Replay must not allow an operator to change tenant ownership, event type, aggregate identity, or payload.
+The audit record and replay state change must commit atomically. Replay must not allow an operator to change tenant ownership, event type, aggregate identity, or payload. Migration V3 adds an append-only audit table enforced by a database trigger. `JdbcSupportOutboxReplayRepository` scopes the transition by tenant and event, records the verified operator ID and mandatory reason in the same SQL statement, resets the attempt budget, and leaves the event identity and payload untouched. The application caller remains responsible for verifying the operator's tenant membership and explicit outbox-replay permission before invoking the adapter; the repository does not grant or infer authorization.
 
 ## Required validation before enabling the worker
 
@@ -59,4 +59,4 @@ The audit record and replay state change must commit atomically. Replay must not
 
 The current schema already has `claim_token`, `claimed_until`, `attempts`, `available_at`, `published_at`, and `dead_lettered_at`. Migration V2 adds a monotonic lease generation, bounded per-event attempt limit, error metadata, and replay counters.
 
-The current repository does **not yet** provide a verified broker transport adapter, lease repository, scheduled relay, append-only replay audit table, or PostgreSQL concurrency tests for this protocol. Do not mark delivery complete or enable a worker until those pieces and the shared Numou transport contract are implemented and validated.
+The current repository now provides a PostgreSQL lease repository for bounded claims, lease-fenced acknowledgement, retry release, and dead-letter transition; a capped full-jitter retry policy; tenant-scoped replay persistence with append-only audit evidence; and an application replay use case requiring the dedicated `support.outbox.replay` permission through shared Identity effective permissions. The command accepts only event ID and reason; tenant/operator IDs come from the verified actor. Application unit tests cover denied replay and actor-derived identity. PostgreSQL Testcontainers/unit test execution remains pending. The scheduled relay, shared Numou transport adapter, and JTA rollback proof remain unimplemented. Do not enable a background publisher until the shared transport contract and those validations are complete.
