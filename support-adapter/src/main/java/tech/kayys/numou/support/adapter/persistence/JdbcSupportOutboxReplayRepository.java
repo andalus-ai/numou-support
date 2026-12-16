@@ -11,6 +11,7 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.Objects;
 import java.util.UUID;
+import tech.kayys.numou.support.application.port.SupportOutboxReplayPort;
 
 /**
  * Tenant-scoped persistence for operator-initiated dead-letter replay.
@@ -21,7 +22,7 @@ import java.util.UUID;
  * with the state transition. It does not grant or infer authorization.</p>
  */
 @ApplicationScoped
-public class JdbcSupportOutboxReplayRepository {
+public class JdbcSupportOutboxReplayRepository implements SupportOutboxReplayPort {
     private static final String REPLAY_SQL = """
             WITH replayed AS (
                 UPDATE support_outbox_event
@@ -58,6 +59,7 @@ public class JdbcSupportOutboxReplayRepository {
      *
      * @return true only when the tenant-scoped transition and audit append both occur
      */
+    @Override
     public Uni<Boolean> replay(UUID tenantId, UUID eventId, UUID verifiedOperatorId, String reason) {
         Objects.requireNonNull(tenantId, "tenantId");
         Objects.requireNonNull(eventId, "eventId");
