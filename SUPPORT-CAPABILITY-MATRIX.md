@@ -63,9 +63,11 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [ ] Verify failed outbox append rolls back ticket writes under the actual Quarkus JTA runtime.
 - [x] Define the M2.2 delivery contract: at-least-once semantics, claim/ack fencing, retry policy, dead-lettering, replay audit requirements, and validation gates.
 - [x] Add PostgreSQL migration for monotonic lease generation, bounded per-event attempts, error metadata, and replay counters.
-- [x] Implement PostgreSQL lease claim/ack/failure persistence with monotonic fencing and expired-exhausted lease dead-lettering.\n- [ ] Implement scheduled relay against the shared Numou transport SPI.\n- [ ] Add append-only replay audit storage and tenant-authorized replay operation.
+- [x] Implement PostgreSQL lease claim/ack/failure persistence with monotonic fencing and expired-exhausted lease dead-lettering.
+- [ ] Implement scheduled relay against the shared Numou transport SPI.
 - [ ] Add append-only replay audit storage and tenant-authorized replay operation.
-- [ ] Prove concurrent claims, stale-worker fencing, broker redelivery, retry/dead-letter transitions, replay audit atomicity, and JTA rollback with PostgreSQL integration tests.
+- [x] Add PostgreSQL Testcontainers coverage for concurrent claimers, stale-worker fencing, last-attempt dead-lettering, and expired exhausted-lease recovery (execution pending).
+- [ ] Prove broker redelivery, replay audit atomicity, and JTA rollback with integrated Quarkus/PostgreSQL tests.
 - [ ] Add idempotent command/channel ingestion and consumer replay tests.
 
 ### M2.1 — Quarkus 4 platform migration
