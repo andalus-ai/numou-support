@@ -1,0 +1,62 @@
+# Support Outbox Delivery Contract (M2.2)
+
+## Scope
+
+The Support outbox is the durable boundary between a committed Support command and downstream delivery. The command transaction writes the aggregate state and its outbox rows together. A relay reads committed rows later; it must never publish from inside the command transaction.
+
+This milestone establishes the persistence contract. A concrete broker adapter and scheduled worker must use the shared Numou messaging/event transport contract once that contract is confirmed in the integrated workspace. Do not introduce a Support-only Kafka, RabbitMQ, or in-process event bus abstraction.
+
+## Delivery guarantees
+
+- **At least once**, not exactly once. A crash after broker acceptance but before the database acknowledgement can cause redelivery.
+- Consumers must deduplicate by immutable `event_id` and persist the deduplication marker in the same transaction as their side effect.
+- Preserve per-aggregate ordering where the downstream contract requires it. Do not claim that a global `SKIP LOCKED` batch query preserves ordering for an aggregate.
+- Include `tenant_id`, `event_id`, `aggregate_type`, `aggregate_id`, `event_type`, `schema_version`, `occurred_at`, and the JSON payload in the published envelope.
+- Never derive tenant identity from an untrusted payload field; use the persisted outbox row.
+
+## Lease and fencing protocol
+
+A claim operation must be one database transaction:
+
+1. Select eligible rows with `published_at IS NULL`, `dead_lettered_at IS NULL`, `available_at <= clock_timestamp()`, and `attempts < max_attempts`.
+2. Lock candidates using `FOR UPDATE SKIP LOCKED` with a bounded batch size.
+3. Update each row with a fresh, unpredictable `claim_token`, increment `lease_generation` and `attempts`, and set `claimed_until`.
+4. Commit the claim before network I/O.
+
+Every completion mutation must compare **both** `event_id`, `claim_token`, and `lease_generation`. A zero-row update means the worker's lease is stale and it must not retry the acknowledgement using a newer token.
+
+A worker may acknowledge only its own current lease. Acknowledge by setting `published_at` and clearing `claim_token` / `claimed_until` in one conditional update. A failed or expired lease must not block a later worker from reclaiming the row.
+
+## Retry and dead-letter policy
+
+- The claim increments `attempts`; the configured `max_attempts` is bounded to 1–100.
+- On a transient failure, clear the lease and set `available_at` using capped exponential backoff with full jitter. The calculation belongs in the relay policy, not in SQL.
+- Persist a bounded, sanitized `last_error` and `last_error_at`. Do not persist credentials, tokens, full HTTP headers, or unredacted payloads.
+- When the current attempt reaches `max_attempts`, clear the lease and set `dead_lettered_at` plus a sanitized `dead_letter_reason`.
+- Do not silently discard poison events. Dead-letter state must be observable and alertable.
+
+## Replay and audit
+
+Replay is an operator action, never an automatic retry shortcut. It must:
+- require tenant-scoped authorization and a non-empty reason;
+- record operator identity, tenant, event ID, timestamp, and reason in an append-only audit record;
+- increment `replay_count` and set `last_replayed_at`;
+- clear terminal delivery state and schedule the event for a new claim without changing its immutable event identity or payload.
+
+The audit record and replay state change must commit atomically. Replay must not allow an operator to change tenant ownership, event type, aggregate identity, or payload.
+
+## Required validation before enabling the worker
+
+1. PostgreSQL integration tests with two concurrent claimers prove no simultaneous active lease for the same event.
+2. A stale worker cannot acknowledge or reschedule an event after another worker has reclaimed it.
+3. Crash-after-broker-acceptance test proves the documented at-least-once behavior and consumer deduplication contract.
+4. Retry tests cover jitter bounds, max attempts, lease expiry, poison events, and dead-letter transition.
+5. Replay tests prove tenant authorization, mandatory reason, immutable payload, audit atomicity, and replay count.
+6. A JTA rollback test proves ticket mutation and outbox append roll back together.
+7. A transaction-context test verifies that outbox append participates in the same JTA transaction; do not assume worker-pool scheduling preserves the transaction.
+
+## Current implementation boundary
+
+The current schema already has `claim_token`, `claimed_until`, `attempts`, `available_at`, `published_at`, and `dead_lettered_at`. Migration V2 adds a monotonic lease generation, bounded per-event attempt limit, error metadata, and replay counters.
+
+The current repository does **not yet** provide a verified broker transport adapter, lease repository, scheduled relay, append-only replay audit table, or PostgreSQL concurrency tests for this protocol. Do not mark delivery complete or enable a worker until those pieces and the shared Numou transport contract are implemented and validated.
