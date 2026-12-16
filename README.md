@@ -12,7 +12,6 @@ Numou Support owns support interactions and their lifecycle. It can be embedded 
 | `support-application` | Commands, queries, authorization policies, repository and integration ports, email-to-ticket and notification orchestration. |
 | `support-api` | HTTP resources and transport-level DTOs. |
 | `support-adapter` | Verified actor resolution, PostgreSQL ticket/comment persistence, transactional outbox append, and runtime wiring. |
-| `bom` | Platform dependency and module version alignment. |
 
 ## Core ownership
 
@@ -35,8 +34,12 @@ Support does not own Person, Party, Organization, Contact, addresses, identity c
 
 The initial portal API is rooted at `/api/v1/support/tickets`. Portal creation derives tenant and requester identity from verified actor context. Portal reads return DTO projections and avoid distinguishing inaccessible tickets from missing tickets.
 
-## Build
+## Build and platform
 
-The root Maven project inherits `tech.kayys.numou:numou-framework:0.1.0-SNAPSHOT` from `../core/framework/pom.xml`. A standalone checkout needs the matching framework source/artifact available. Do not silently replace this parent with an unrelated Maven release.
+- Java 21 minimum.
+- Quarkus platform BOM and Maven plugin: 4.0.1.
+- REST endpoints use Quarkus REST (`quarkus-rest`) and Jackson integration (`quarkus-rest-jackson`).
+- Event serialization uses Jackson 3 APIs.
+- The root Maven project inherits `tech.kayys.numou:numou-framework:0.1.0-SNAPSHOT` from `../core/framework/pom.xml`. A standalone checkout needs the matching framework source/artifact available. The shared parent and sibling Numou artifacts must be aligned with Java 21 and Quarkus 4 before the integrated build can be considered verified.
 
-See [SUPPORT-CAPABILITY-MATRIX.md](SUPPORT-CAPABILITY-MATRIX.md) for capability ownership and roadmap, and [AGENTS.md](AGENTS.md) for contributor rules.
+See [SUPPORT-CAPABILITY-MATRIX.md](SUPPORT-CAPABILITY-MATRIX.md) for capability ownership and roadmap, [QUARKUS-4-MIGRATION.md](QUARKUS-4-MIGRATION.md) for migration notes, and [AGENTS.md](AGENTS.md) for contributor rules.
