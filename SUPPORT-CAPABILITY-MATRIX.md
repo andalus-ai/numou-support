@@ -60,7 +60,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 ### M2 — Persistence and reliable events
 - [x] Add replaceable PostgreSQL ticket/comment persistence and Flyway schema migration.
 - [x] Add Testcontainers PostgreSQL coverage for tenant isolation, optimistic concurrency, comment rehydration, requester listing, and outbox event-ID deduplication (execution in integrated workspace still required).
-- [ ] Verify failed outbox append rolls back ticket writes under the actual Quarkus JTA runtime.
+- [ ] Execute the Quarkus/PostgreSQL rollback integration test proving failed/rolled-back outbox append leaves no ticket or outbox row (test and transactional publisher added).
 - [x] Define the M2.2 delivery contract: at-least-once semantics, claim/ack fencing, retry policy, dead-lettering, replay audit requirements, and validation gates.
 - [x] Add PostgreSQL migration for monotonic lease generation, bounded per-event attempts, error metadata, and replay counters.
 - [x] Implement PostgreSQL lease claim/ack/failure persistence with monotonic fencing and expired-exhausted lease dead-lettering.
