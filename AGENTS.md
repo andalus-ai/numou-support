@@ -10,6 +10,15 @@ Implement a reusable Support bounded context. Keep it independently composable; 
 - Confirm parent/BOM versions and sibling-repository assumptions. Do not guess dependency coordinates or replace shared platform types with local duplicates.
 - Prefer one coherent milestone/PR over many tiny PRs.
 
+## Platform baseline
+- Target Java 21 and Quarkus 4.0.1 for this repository.
+- Keep the Quarkus platform BOM and Maven plugin on the same `quarkus.platform.version`.
+- Use Quarkus REST artifacts (`quarkus-rest`, `quarkus-rest-jackson`); do not reintroduce the legacy `quarkus-resteasy-reactive*` coordinates.
+- Use Jackson 3 packages (`tools.jackson.*`) for databind/core APIs. Jackson annotations remain under `com.fasterxml.jackson.annotation`.
+- Do not add Jackson 2 artifacts or a standalone Jackson 2 Java Time module to runtime dependencies.
+- Check Quarkus 4 migration notes for REST, Jackson, CDI, configuration, and test changes before adding platform APIs.
+- The shared `numou-framework` parent and sibling artifacts must be aligned with the same Java/Quarkus baseline in the integrated workspace. A child BOM override alone does not prove workspace compatibility.
+
 ## Dependency direction
 - `support-domain`: domain model and events only; no framework, transport, database, or adapter dependencies.
 - `support-application`: use cases, policies, ports, command/query contracts; depend inward on domain and shared application abstractions.
