@@ -1,8 +1,5 @@
 package tech.kayys.numou.support.adapter.persistence;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -14,6 +11,8 @@ import tech.kayys.numou.support.domain.ticket.event.TicketAssigned;
 import tech.kayys.numou.support.domain.ticket.event.TicketCommentAdded;
 import tech.kayys.numou.support.domain.ticket.event.TicketCreated;
 import tech.kayys.numou.support.domain.ticket.event.TicketStatusChanged;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -32,12 +31,12 @@ import java.util.UUID;
 @ApplicationScoped
 public class JdbcSupportEventPublisher implements EventPublisher {
     private final DataSource dataSource;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     @Inject
     public JdbcSupportEventPublisher(DataSource dataSource) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource cannot be null");
-        this.objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        this.objectMapper = JsonMapper.builder().build();
     }
 
     @Override
@@ -85,8 +84,9 @@ public class JdbcSupportEventPublisher implements EventPublisher {
     }
 
     private String serialize(DomainEvent event) {
-        try { return objectMapper.writeValueAsString(event); }
-        catch (JsonProcessingException e) {
+        try {
+            return objectMapper.writeValueAsString(event);
+        } catch (JacksonException e) {
             throw new IllegalStateException("Could not serialize support event " + event.eventType(), e);
         }
     }

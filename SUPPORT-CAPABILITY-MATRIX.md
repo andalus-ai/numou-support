@@ -44,9 +44,9 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 ## Delivery sequence
 
 ### M0 — Repository and boundary baseline
-- Document capability ownership, module boundaries, security invariants, and contributor rules.
-- Confirm framework parent and BOM publication strategy before promising standalone builds.
-- Add CI only when it can resolve the actual parent and dependencies reproducibly.
+- [x] Document capability ownership, module boundaries, security invariants, and contributor rules.
+- [ ] Confirm framework parent and BOM publication strategy before promising standalone builds.
+- [ ] Add CI only when it can resolve the actual parent and dependencies reproducibly.
 
 ### M1 — Ticket lifecycle integrity
 - [x] Enforce monotonic aggregate update and lifecycle-event timestamps when clocks regress or commands arrive late.
@@ -56,14 +56,26 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [x] Replace unscoped ID lookups with `findByTenantAndId(TenantId, TicketId)` across application handlers and access policies.
 - [x] Define `saveNew` separately from version-checked `save(ticket, expectedVersion)`; document the required atomic tenant/ID/version predicate and stale-write exception.
 - [x] Implement PostgreSQL tenant-scoped ticket/comment persistence with atomic expected-version updates.
-- [ ] Add PostgreSQL integration tests for cross-tenant isolation, stale-write conflicts, and comment persistence.
 
-### M2 — Persistence and reliable events (in progress)
+### M2 — Persistence and reliable events
 - [x] Add replaceable PostgreSQL ticket/comment persistence and Flyway schema migration.
-- [x] Persist ticket changes and domain-event outbox rows in one JTA Unit of Work.
-- [ ] Prove transaction rollback, tenant isolation, and optimistic concurrency with PostgreSQL integration tests.
-- [ ] Add outbox relay lease fencing, retry/backoff, dead-letter handling, and operator-audited replay.
-- [ ] Add idempotent command/channel ingestion and replay tests.
+- [x] Add Testcontainers PostgreSQL coverage for tenant isolation, optimistic concurrency, comment rehydration, requester listing, and outbox event-ID deduplication (execution in integrated workspace still required).
+- [ ] Verify failed outbox append rolls back ticket writes under the actual Quarkus JTA runtime.
+- [x] Define the M2.2 delivery contract: at-least-once semantics, claim/ack fencing, retry policy, dead-lettering, replay audit requirements, and validation gates.
+- [x] Add PostgreSQL migration for monotonic lease generation, bounded per-event attempts, error metadata, and replay counters.
+- [ ] Implement lease claim/ack/failure repository and scheduled relay against the shared Numou transport SPI.
+- [ ] Add append-only replay audit storage and tenant-authorized replay operation.
+- [ ] Prove concurrent claims, stale-worker fencing, broker redelivery, retry/dead-letter transitions, replay audit atomicity, and JTA rollback with PostgreSQL integration tests.
+- [ ] Add idempotent command/channel ingestion and consumer replay tests.
+
+### M2.1 — Quarkus 4 platform migration
+- [x] Set Quarkus platform BOM and Maven plugin baseline to 4.0.1.
+- [x] Set Java compilation baseline to 21.
+- [x] Replace legacy RESTEasy Reactive artifact coordinates with Quarkus REST.
+- [x] Migrate Support event serialization imports/dependency to Jackson 3.
+- [ ] Verify full reactor against the shared Numou framework parent and sibling artifacts.
+- [ ] Execute domain, application, adapter, PostgreSQL Testcontainers, and API tests on Java 21.
+- [ ] Verify deployment packaging and native build where supported.
 
 ### M3 — Queue, routing, and SLA
 - Add queues, assignment eligibility, routing policies, calendars, SLA clocks, breach facts, and escalation.
