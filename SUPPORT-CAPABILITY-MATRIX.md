@@ -67,9 +67,10 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [x] Add capped exponential full-jitter retry policy and unit tests.
 - [x] Add V3 append-only replay audit schema, tenant-scoped replay persistence, and PostgreSQL tests for tenant mismatch and audit immutability.
 - [ ] Implement scheduled relay against the shared Numou transport SPI.
-- [x] Add append-only replay audit storage and tenant-scoped atomic replay persistence (application authorization remains pending).
+- [x] Add append-only replay audit storage and tenant-scoped atomic replay persistence.
+- [x] Add application replay use case deriving tenant/operator from verified actor and requiring explicit `support.outbox.replay` permission via Identity.
 - [x] Add PostgreSQL Testcontainers coverage for concurrent claimers, stale-worker fencing, last-attempt dead-lettering, and expired exhausted-lease recovery (execution pending).
-- [ ] Add application-level replay permission enforcement before exposing replay to operators.
+- [ ] Expose an operator replay API only after the shared admin/API authorization conventions are confirmed.
 - [ ] Prove broker redelivery, replay audit atomicity, and JTA rollback with integrated Quarkus/PostgreSQL tests.
 - [ ] Add idempotent command/channel ingestion and consumer replay tests.
 
