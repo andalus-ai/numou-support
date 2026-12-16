@@ -30,7 +30,7 @@ A worker may acknowledge only its own current lease. Acknowledge by setting `pub
 ## Retry and dead-letter policy
 
 - The claim increments `attempts`; the configured `max_attempts` is bounded to 1–100.
-- On a transient failure, clear the lease and set `available_at` using capped exponential backoff with full jitter. The calculation belongs in the relay policy, not in SQL.
+- On a transient failure, clear the lease and set `available_at` using capped exponential backoff with full jitter. `SupportOutboxRetryPolicy` implements a transport-independent delay calculation; the future relay supplies `now + delay` to the lease repository. The calculation does not belong in SQL.
 - Persist a bounded, sanitized `last_error` and `last_error_at`. Do not persist credentials, tokens, full HTTP headers, or unredacted payloads.
 - When the current attempt reaches `max_attempts`, clear the lease and set `dead_lettered_at` plus a sanitized `dead_letter_reason`.
 - Do not silently discard poison events. Dead-letter state must be observable and alertable.
@@ -59,4 +59,4 @@ The audit record and replay state change must commit atomically. Replay must not
 
 The current schema already has `claim_token`, `claimed_until`, `attempts`, `available_at`, `published_at`, and `dead_lettered_at`. Migration V2 adds a monotonic lease generation, bounded per-event attempt limit, error metadata, and replay counters.
 
-The current repository now provides a PostgreSQL lease repository for bounded claims, lease-fenced acknowledgement, retry release, and dead-letter transition, plus Testcontainers coverage for concurrent claimers, stale leases, and exhausted attempts. The scheduled relay, shared Numou transport adapter, append-only replay audit table, operator authorization flow, and JTA rollback proof remain unimplemented. Do not enable a background publisher until the shared transport contract and those validations are complete.
+The current repository now provides a PostgreSQL lease repository for bounded claims, lease-fenced acknowledgement, retry release, and dead-letter transition; a capped full-jitter retry policy; and Testcontainers/unit test coverage for concurrent claimers, stale leases, exhausted attempts, and retry bounds. The scheduled relay, shared Numou transport adapter, append-only replay audit table, operator authorization flow, and JTA rollback proof remain unimplemented. Do not enable a background publisher until the shared transport contract and those validations are complete.
