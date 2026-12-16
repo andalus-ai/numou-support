@@ -48,8 +48,8 @@ public class JdbcSupportOutboxLeaseRepository {
                   AND attempts < max_attempts
                   AND (claim_token IS NULL OR claimed_until <= clock_timestamp())
                 ORDER BY available_at, created_at, event_id
-                FOR UPDATE SKIP LOCKED
                 LIMIT ?
+                FOR UPDATE SKIP LOCKED
             )
             UPDATE support_outbox_event AS event
             SET claim_token = gen_random_uuid(),
