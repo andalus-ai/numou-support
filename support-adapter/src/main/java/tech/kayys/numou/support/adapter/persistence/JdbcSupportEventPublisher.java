@@ -4,6 +4,7 @@ import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 import tech.kayys.numou.foundation.application.event.EventPublisher;
 import tech.kayys.numou.foundation.domain.event.DomainEvent;
 import tech.kayys.numou.support.domain.ticket.TicketId;
@@ -26,6 +27,9 @@ import java.util.UUID;
 
 /**
  * Appends support domain events to the PostgreSQL outbox.
+ * The reactive transaction remains active until the returned Uni completes; the
+ * JDBC work is scheduled off the event loop and relies on Quarkus context
+ * propagation to enlist the connection in the caller's JTA transaction.
  * This adapter never sends events over the network in the command transaction.
  */
 @ApplicationScoped
@@ -40,6 +44,7 @@ public class JdbcSupportEventPublisher implements EventPublisher {
     }
 
     @Override
+    @Transactional
     public Uni<Void> publish(List<DomainEvent> events) {
         if (events == null || events.isEmpty()) return Uni.createFrom().voidItem();
         return Uni.createFrom().item(() -> {
