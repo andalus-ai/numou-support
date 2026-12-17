@@ -1,4 +1,4 @@
-# Support Outbox Delivery Contract (M2.2)
+# Support Outbox Delivery Contract (M2.3)
 
 ## Scope
 
@@ -11,7 +11,7 @@ This milestone establishes the persistence contract. A concrete broker adapter a
 - **At least once**, not exactly once. A crash after broker acceptance but before the database acknowledgement can cause redelivery.
 - Consumers must deduplicate by immutable `event_id` and persist the deduplication marker in the same transaction as their side effect.
 - Preserve per-aggregate ordering where the downstream contract requires it. Do not claim that a global `SKIP LOCKED` batch query preserves ordering for an aggregate.
-- Include `tenant_id`, `event_id`, `aggregate_type`, `aggregate_id`, `event_type`, `schema_version`, `occurred_at`, and the JSON payload in the published envelope.
+- Include `tenant_id`, `event_id`, `aggregate_type`, `aggregate_id`, `aggregate_sequence`, `event_type`, `schema_version`, `occurred_at`, and the JSON payload in the published envelope.
 - Never derive tenant identity from an untrusted payload field; use the persisted outbox row.
 
 ## Lease and fencing protocol
@@ -25,9 +25,9 @@ A claim operation must be one database transaction:
 
 Every completion mutation must compare **both** `event_id`, `claim_token`, and `lease_generation`. A zero-row update means the worker's lease is stale and it must not retry the acknowledgement using a newer token.
 
-A worker may acknowledge only its own current lease. Acknowledge by setting `published_at` and clearing `claim_token` / `claimed_until` in one conditional update. A failed or expired lease must not block a later worker from reclaiming the row.
+A worker may acknowledge only its own current lease. Acknowledge by setting `published_at` and clearing `claim_token` / `claimed_until` in one conditional update. A failed or expired lease must not block a later worker from reclaiming the same row. Later rows for the same aggregate remain blocked until the earlier row is acknowledged.
 
-## Retry and dead-letter policy
+## Per-aggregate ordering (M2.3)\n\nEvery outbox row has a positive `aggregate_sequence`, unique within `(tenant_id, aggregate_type, aggregate_id)`. The publisher allocates the sequence by atomically incrementing `support_outbox_aggregate_sequence` inside the same JTA transaction as the aggregate write and outbox insert. The sequence cursor row serializes concurrent appends for one aggregate without introducing a global lock. A rolled-back command also rolls back its sequence allocation. Event-ID deduplication may leave harmless sequence gaps; consumers must use the sequence for ordering, not assume it is contiguous.\n\nThe claim query only selects an event when no lower-sequence event for that aggregate remains unpublished. This applies even when the earlier event is leased, waiting for retry, or dead-lettered. A dead-letter therefore blocks the aggregate stream until an operator replays and the event is successfully published; this is deliberate fail-closed ordering, not a global queue stop. Other aggregates remain eligible.\n\nMigration V4 backfills existing rows deterministically by `created_at, event_id`, creates the unique aggregate-sequence index, and seeds the sequence cursor. The original causal order of legacy rows cannot be reconstructed because earlier schema versions did not persist it.\n\n## Retry and dead-letter policy
 
 - The claim increments `attempts`; the configured `max_attempts` is bounded to 1–100.
 - On a transient failure, clear the lease and set `available_at` using capped exponential backoff with full jitter. `SupportOutboxRetryPolicy` implements a transport-independent delay calculation; the future relay supplies `now + delay` to the lease repository. The calculation does not belong in SQL.
@@ -57,6 +57,6 @@ The audit record and replay state change must commit atomically. Replay must not
 
 ## Current implementation boundary
 
-The current schema already has `claim_token`, `claimed_until`, `attempts`, `available_at`, `published_at`, and `dead_lettered_at`. Migration V2 adds a monotonic lease generation, bounded per-event attempt limit, error metadata, and replay counters.
+The schema has `claim_token`, `claimed_until`, `attempts`, `available_at`, `published_at`, and `dead_lettered_at`. Migration V2 adds a monotonic lease generation, bounded per-event attempt limit, error metadata, and replay counters. Migration V4 adds a unique per-aggregate sequence and the transactional sequence cursor.
 
-The current repository now annotates the JDBC outbox publisher with `@Transactional` so it joins the caller's JTA transaction (or starts one when invoked independently), while keeping blocking JDBC work off the event loop. A Quarkus/PostgreSQL integration test now exercises rollback across the worker-pool boundary; it has been added but not executed. The repository provides a PostgreSQL lease repository for bounded claims, lease-fenced acknowledgement, retry release, and dead-letter transition; a capped full-jitter retry policy; tenant-scoped replay persistence with append-only audit evidence; and an application replay use case requiring the dedicated `support.outbox.replay` permission through shared Identity effective permissions. The command accepts only event ID and reason; tenant/operator IDs come from the verified actor. Application unit tests cover denied replay and actor-derived identity. PostgreSQL Testcontainers/unit test execution remains pending. The scheduled relay, shared Numou transport adapter, and JTA rollback proof remain unimplemented. Do not enable a background publisher until the shared transport contract and those validations are complete.
+The current repository now annotates the JDBC outbox publisher with `@Transactional` so it joins the caller's JTA transaction (or starts one when invoked independently), while keeping blocking JDBC work off the event loop. A Quarkus/PostgreSQL integration test now exercises rollback across the worker-pool boundary; it has been added but not executed. The repository provides a PostgreSQL lease repository for bounded, per-aggregate ordered claims, lease-fenced acknowledgement, retry release, and dead-letter transition; a capped full-jitter retry policy; tenant-scoped replay persistence with append-only audit evidence; and an application replay use case requiring the dedicated `support.outbox.replay` permission through shared Identity effective permissions. The command accepts only event ID and reason; tenant/operator IDs come from the verified actor. Application unit tests cover denied replay and actor-derived identity. PostgreSQL Testcontainers/unit test execution remains pending. The scheduled relay, shared Numou transport adapter, and JTA rollback proof remain unimplemented. Do not enable a background publisher until the shared transport contract and those validations are complete.
