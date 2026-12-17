@@ -55,10 +55,19 @@ public class JdbcSupportEventPublisher implements EventPublisher {
 
     private void append(List<DomainEvent> events) {
         String tenantSql = "SELECT tenant_id FROM support_ticket WHERE ticket_id = ?";
+        String sequenceSql = """
+                INSERT INTO support_outbox_aggregate_sequence
+                    (tenant_id, aggregate_type, aggregate_id, next_sequence)
+                VALUES (?, 'SupportTicket', ?, 1)
+                ON CONFLICT (tenant_id, aggregate_type, aggregate_id)
+                DO UPDATE SET next_sequence = support_outbox_aggregate_sequence.next_sequence + 1
+                RETURNING next_sequence
+                """;
         String insertSql = """
                 INSERT INTO support_outbox_event
-                    (event_id, tenant_id, aggregate_type, aggregate_id, event_type, schema_version, payload, occurred_at)
-                VALUES (?, ?, 'SupportTicket', ?, ?, 1, CAST(? AS jsonb), ?)
+                    (event_id, tenant_id, aggregate_type, aggregate_id, aggregate_sequence,
+                     event_type, schema_version, payload, occurred_at)
+                VALUES (?, ?, 'SupportTicket', ?, ?, ?, 1, CAST(? AS jsonb), ?)
                 ON CONFLICT (event_id) DO NOTHING
                 """;
         try (Connection c = dataSource.getConnection()) {
@@ -73,13 +82,26 @@ public class JdbcSupportEventPublisher implements EventPublisher {
                         tenantId = rs.getObject("tenant_id", UUID.class);
                     }
                 }
+
+                long aggregateSequence;
+                try (PreparedStatement sequence = c.prepareStatement(sequenceSql)) {
+                    sequence.setObject(1, tenantId);
+                    sequence.setObject(2, ticketId.value());
+                    try (ResultSet rs = sequence.executeQuery()) {
+                        if (!rs.next()) throw new IllegalStateException(
+                                "Could not allocate Support ticket event sequence");
+                        aggregateSequence = rs.getLong("next_sequence");
+                    }
+                }
+
                 try (PreparedStatement insert = c.prepareStatement(insertSql)) {
                     insert.setObject(1, event.eventId());
                     insert.setObject(2, tenantId);
                     insert.setObject(3, ticketId.value());
-                    insert.setString(4, event.eventType());
-                    insert.setString(5, serialize(event));
-                    insert.setTimestamp(6, Timestamp.from(event.occurredAt()));
+                    insert.setLong(4, aggregateSequence);
+                    insert.setString(5, event.eventType());
+                    insert.setString(6, serialize(event));
+                    insert.setTimestamp(7, Timestamp.from(event.occurredAt()));
                     insert.executeUpdate();
                 }
             }
