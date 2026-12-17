@@ -69,7 +69,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [ ] Implement scheduled relay against the shared Numou transport SPI.
 - [x] Add append-only replay audit storage and tenant-scoped atomic replay persistence.
 - [x] Add application replay use case deriving tenant/operator from verified actor and requiring explicit `support.outbox.replay` permission via Identity.
-- [x] Add PostgreSQL Testcontainers coverage for concurrent claimers, stale-worker fencing, last-attempt dead-lettering, and expired exhausted-lease recovery (execution pending).
+- [x] Add PostgreSQL Testcontainers coverage for concurrent claimers, stale-worker fencing, last-attempt dead-lettering, and expired exhausted-lease recovery (execution pending).\n- [x] Add V4 per-aggregate sequence migration and transactional sequence allocation for Support ticket events.\n- [x] Enforce ordered claims: later events wait for all earlier events in the same tenant/aggregate stream, including when an earlier event is dead-lettered.\n- [x] Include aggregate sequence in the claimed event envelope and document deterministic legacy backfill limitations.\n- [ ] Execute PostgreSQL tests for concurrent sequence allocation, ordered claims, retry/dead-letter blocking, replay unblocking, and historical migration backfill.
 - [ ] Expose an operator replay API only after the shared admin/API authorization conventions are confirmed.
 - [ ] Prove broker redelivery, replay audit atomicity, and JTA rollback with integrated Quarkus/PostgreSQL tests.
 - [ ] Add idempotent command/channel ingestion and consumer replay tests.
