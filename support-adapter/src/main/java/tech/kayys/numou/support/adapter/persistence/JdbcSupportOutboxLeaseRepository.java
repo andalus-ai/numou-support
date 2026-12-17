@@ -68,7 +68,7 @@ public class JdbcSupportOutboxLeaseRepository {
             FROM candidates
             WHERE event.event_id = candidates.event_id
             RETURNING event.event_id, event.tenant_id, event.aggregate_type,
-                event.aggregate_id, event.event_type, event.schema_version,
+                event.aggregate_id, event.aggregate_sequence, event.event_type, event.schema_version,
                 event.payload::text AS payload, event.occurred_at, event.claim_token,
                 event.lease_generation, event.attempts, event.max_attempts
             """;
@@ -106,6 +106,7 @@ public class JdbcSupportOutboxLeaseRepository {
                                 rows.getObject("tenant_id", UUID.class),
                                 rows.getString("aggregate_type"),
                                 rows.getObject("aggregate_id", UUID.class),
+                                rows.getLong("aggregate_sequence"),
                                 rows.getString("event_type"),
                                 rows.getInt("schema_version"),
                                 rows.getString("payload"),
