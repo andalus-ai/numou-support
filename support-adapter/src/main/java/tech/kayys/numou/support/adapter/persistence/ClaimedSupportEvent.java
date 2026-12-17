@@ -13,6 +13,7 @@ public record ClaimedSupportEvent(
         UUID tenantId,
         String aggregateType,
         UUID aggregateId,
+        long aggregateSequence,
         String eventType,
         int schemaVersion,
         String payload,
@@ -31,7 +32,7 @@ public record ClaimedSupportEvent(
         Objects.requireNonNull(payload, "payload");
         Objects.requireNonNull(occurredAt, "occurredAt");
         Objects.requireNonNull(claimToken, "claimToken");
-        if (schemaVersion < 1 || leaseGeneration < 1 || attempts < 1
+        if (aggregateSequence < 1 || schemaVersion < 1 || leaseGeneration < 1 || attempts < 1
                 || maxAttempts < 1 || attempts > maxAttempts) {
             throw new IllegalArgumentException("Invalid claimed outbox event metadata");
         }
