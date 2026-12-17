@@ -40,16 +40,25 @@ public class JdbcSupportOutboxLeaseRepository {
                 RETURNING event_id
             ),
             candidates AS (
-                SELECT event_id
-                FROM support_outbox_event
-                WHERE published_at IS NULL
-                  AND dead_lettered_at IS NULL
-                  AND available_at <= clock_timestamp()
-                  AND attempts < max_attempts
-                  AND (claim_token IS NULL OR claimed_until <= clock_timestamp())
-                ORDER BY available_at, created_at, event_id
+                SELECT event.event_id
+                FROM support_outbox_event AS event
+                WHERE event.published_at IS NULL
+                  AND event.dead_lettered_at IS NULL
+                  AND event.available_at <= clock_timestamp()
+                  AND event.attempts < event.max_attempts
+                  AND (event.claim_token IS NULL OR event.claimed_until <= clock_timestamp())
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM support_outbox_event AS earlier
+                      WHERE earlier.tenant_id = event.tenant_id
+                        AND earlier.aggregate_type = event.aggregate_type
+                        AND earlier.aggregate_id = event.aggregate_id
+                        AND earlier.aggregate_sequence < event.aggregate_sequence
+                        AND earlier.published_at IS NULL
+                  )
+                ORDER BY event.available_at, event.created_at, event.event_id
                 LIMIT ?
-                FOR UPDATE SKIP LOCKED
+                FOR UPDATE OF event SKIP LOCKED
             )
             UPDATE support_outbox_event AS event
             SET claim_token = gen_random_uuid(),
@@ -73,7 +82,8 @@ public class JdbcSupportOutboxLeaseRepository {
 
     /**
      * Claims at most batchSize eligible events. Expired leases can be reclaimed.
-     * The returned token/generation pair fences every later mutation.
+     * The returned token/generation pair fences every later mutation. A later
+     * event for an aggregate remains ineligible until all earlier events publish.
      */
     public Uni<List<ClaimedSupportEvent>> claim(int batchSize, int leaseDurationSeconds) {
         if (batchSize < 1 || batchSize > 500) {
@@ -113,9 +123,7 @@ public class JdbcSupportOutboxLeaseRepository {
         });
     }
 
-    /**
-     * Acknowledges only the exact lease that was claimed. False means stale lease.
-     */
+    /** Acknowledges only the exact lease that was claimed. False means stale lease. */
     public Uni<Boolean> acknowledge(UUID eventId, UUID claimToken, long leaseGeneration) {
         validateLease(eventId, claimToken, leaseGeneration);
         return blocking(() -> executeLeaseUpdate("""
