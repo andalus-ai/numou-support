@@ -67,9 +67,10 @@ class JdbcSupportOutboxLeaseRepositoryPostgresTest {
 
     @Test
     void laterEventCannotBeClaimedUntilEarlierEventIsPublished() throws Exception {
+        UUID tenantId = UUID.randomUUID();
         UUID aggregateId = UUID.randomUUID();
-        UUID firstId = insertEvent(aggregateId, 1);
-        UUID secondId = insertEvent(aggregateId, 2);
+        UUID firstId = insertEvent(tenantId, aggregateId, 1);
+        UUID secondId = insertEvent(tenantId, aggregateId, 2);
 
         List<ClaimedSupportEvent> firstClaim = repository.claim(10, 30).await().indefinitely();
         assertEquals(1, firstClaim.size());
@@ -86,9 +87,10 @@ class JdbcSupportOutboxLeaseRepositoryPostgresTest {
 
     @Test
     void deadLetteredEarlierEventBlocksLaterEventsUntilReplay() throws Exception {
+        UUID tenantId = UUID.randomUUID();
         UUID aggregateId = UUID.randomUUID();
-        UUID firstId = insertEvent(aggregateId, 1);
-        insertEvent(aggregateId, 2);
+        UUID firstId = insertEvent(tenantId, aggregateId, 1);
+        insertEvent(tenantId, aggregateId, 2);
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement("""
                      UPDATE support_outbox_event
@@ -170,10 +172,10 @@ class JdbcSupportOutboxLeaseRepositoryPostgresTest {
     }
 
     private UUID insertEvent() throws Exception {
-        return insertEvent(UUID.randomUUID(), 1);
+        return insertEvent(UUID.randomUUID(), UUID.randomUUID(), 1);
     }
 
-    private UUID insertEvent(UUID aggregateId, long sequence) throws Exception {
+    private UUID insertEvent(UUID tenantId, UUID aggregateId, long sequence) throws Exception {
         UUID id = UUID.randomUUID();
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement("""
@@ -184,7 +186,7 @@ class JdbcSupportOutboxLeaseRepositoryPostgresTest {
                              CAST(? AS jsonb), ?)
                      """)) {
             statement.setObject(1, id);
-            statement.setObject(2, UUID.randomUUID());
+            statement.setObject(2, tenantId);
             statement.setObject(3, aggregateId);
             statement.setLong(4, sequence);
             statement.setString(5, "{\"ticketId\":\"" + id + "\"}");
