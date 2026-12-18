@@ -56,6 +56,7 @@ class JdbcSupportEventPublisherTransactionTest {
 
         assertEquals(0, count("support_ticket", "ticket_id", ticketId.value()));
         assertEquals(0, count("support_outbox_event", "event_id", event.eventId()));
+        assertEquals(0, count("support_outbox_aggregate_sequence", "aggregate_id", ticketId.value()));
     }
 
     private void insertTicket(UUID tenantId, UUID ticketId, Instant now) throws Exception {

@@ -45,7 +45,7 @@ class JdbcSupportOutboxLeaseRepositoryPostgresTest {
         repository = new JdbcSupportOutboxLeaseRepository(dataSource);
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
-            statement.execute("TRUNCATE support_outbox_event, support_ticket_comment, support_ticket CASCADE");
+            statement.execute("TRUNCATE support_outbox_event, support_outbox_aggregate_sequence, support_ticket_comment, support_ticket CASCADE");
         }
     }
 
@@ -63,6 +63,45 @@ class JdbcSupportOutboxLeaseRepositoryPostgresTest {
             assertEquals(20, ids.size());
             assertEquals(20, ids.stream().distinct().count());
         }
+    }
+
+    @Test
+    void laterEventCannotBeClaimedUntilEarlierEventIsPublished() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID aggregateId = UUID.randomUUID();
+        UUID firstId = insertEvent(tenantId, aggregateId, 1);
+        UUID secondId = insertEvent(tenantId, aggregateId, 2);
+
+        List<ClaimedSupportEvent> firstClaim = repository.claim(10, 30).await().indefinitely();
+        assertEquals(1, firstClaim.size());
+        assertEquals(firstId, firstClaim.getFirst().eventId());
+
+        ClaimedSupportEvent first = firstClaim.getFirst();
+        assertTrue(repository.acknowledge(first.eventId(), first.claimToken(), first.leaseGeneration())
+                .await().indefinitely());
+
+        List<ClaimedSupportEvent> secondClaim = repository.claim(10, 30).await().indefinitely();
+        assertEquals(1, secondClaim.size());
+        assertEquals(secondId, secondClaim.getFirst().eventId());
+    }
+
+    @Test
+    void deadLetteredEarlierEventBlocksLaterEventsUntilReplay() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID aggregateId = UUID.randomUUID();
+        UUID firstId = insertEvent(tenantId, aggregateId, 1);
+        insertEvent(tenantId, aggregateId, 2);
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement("""
+                     UPDATE support_outbox_event
+                     SET dead_lettered_at = clock_timestamp(), dead_letter_reason = 'poison event'
+                     WHERE event_id = ?
+                     """)) {
+            statement.setObject(1, firstId);
+            statement.executeUpdate();
+        }
+
+        assertTrue(repository.claim(10, 30).await().indefinitely().isEmpty());
     }
 
     @Test
@@ -116,7 +155,7 @@ class JdbcSupportOutboxLeaseRepositoryPostgresTest {
             statement.setObject(1, eventId);
             statement.executeUpdate();
         }
-        ClaimedSupportEvent claimed = repository.claim(1, 30).await().indefinitely().getFirst();
+        repository.claim(1, 30).await().indefinitely().getFirst();
         expireLease(eventId);
 
         assertTrue(repository.claim(1, 30).await().indefinitely().isEmpty());
@@ -133,20 +172,25 @@ class JdbcSupportOutboxLeaseRepositoryPostgresTest {
     }
 
     private UUID insertEvent() throws Exception {
+        return insertEvent(UUID.randomUUID(), UUID.randomUUID(), 1);
+    }
+
+    private UUID insertEvent(UUID tenantId, UUID aggregateId, long sequence) throws Exception {
         UUID id = UUID.randomUUID();
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement("""
                      INSERT INTO support_outbox_event
-                       (event_id, tenant_id, aggregate_type, aggregate_id, event_type,
-                        schema_version, payload, occurred_at)
-                     VALUES (?, ?, 'SupportTicket', ?, 'support.ticket-created', 1,
+                       (event_id, tenant_id, aggregate_type, aggregate_id, aggregate_sequence,
+                        event_type, schema_version, payload, occurred_at)
+                     VALUES (?, ?, 'SupportTicket', ?, ?, 'support.ticket-created', 1,
                              CAST(? AS jsonb), ?)
                      """)) {
             statement.setObject(1, id);
-            statement.setObject(2, UUID.randomUUID());
-            statement.setObject(3, UUID.randomUUID());
-            statement.setString(4, "{\"ticketId\":\""+id+"\"}");
-            statement.setTimestamp(5, java.sql.Timestamp.from(Instant.now()));
+            statement.setObject(2, tenantId);
+            statement.setObject(3, aggregateId);
+            statement.setLong(4, sequence);
+            statement.setString(5, "{\"ticketId\":\"" + id + "\"}");
+            statement.setTimestamp(6, java.sql.Timestamp.from(Instant.now()));
             statement.executeUpdate();
         }
         return id;

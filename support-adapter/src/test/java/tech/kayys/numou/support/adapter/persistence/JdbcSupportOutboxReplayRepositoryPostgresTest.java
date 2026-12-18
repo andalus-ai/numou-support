@@ -133,9 +133,9 @@ class JdbcSupportOutboxReplayRepositoryPostgresTest {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement("""
                      INSERT INTO support_outbox_event
-                       (event_id, tenant_id, aggregate_type, aggregate_id, event_type,
-                        schema_version, payload, occurred_at)
-                     VALUES (?, ?, 'SupportTicket', ?, 'support.ticket-created', 1,
+                       (event_id, tenant_id, aggregate_type, aggregate_id, aggregate_sequence,
+                        event_type, schema_version, payload, occurred_at)
+                     VALUES (?, ?, 'SupportTicket', ?, 1, 'support.ticket-created', 1,
                              CAST(? AS jsonb), ?)
                      """)) {
             statement.setObject(1, id);

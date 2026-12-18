@@ -37,6 +37,8 @@ Never make domain depend on API, application, adapter, Quarkus, RESTEasy, Hibern
 - JDBC persistence must run inside the configured JTA Unit of Work. Do not manually commit/rollback a connection enlisted in JTA, and do not move blocking JDBC work onto the event loop.
 - Ticket rehydration must restore persisted state without raising new domain events. Persistence mappings must preserve comment visibility and never drop internal notes.
 - An outbox append is not delivery. Add lease fencing, retry/backoff, dead-letter handling, replay audit, and consumer idempotency before claiming reliable delivery.
+- Outbox ordering is scoped by tenant + aggregate type + aggregate ID. Allocate a monotonic sequence in the same JTA transaction as the aggregate write/outbox append; never infer causal order from timestamps.
+- Relay claims must exclude an event while any lower-sequence event for the same aggregate remains unpublished, including leased, retrying, or dead-lettered events. A dead-letter blocks only its aggregate stream until replay and successful acknowledgement.
 - Treat inbound email/webhook/event delivery as at-least-once. Require deduplication and replay-safe behavior before adding production channel adapters.
 - Avoid logging message bodies, attachments, or personal data. Define retention and redaction for new data-bearing features.
 
@@ -67,5 +69,5 @@ Never make domain depend on API, application, adapter, Quarkus, RESTEasy, Hibern
 - Reuse shared Money, identifiers, clocks, events, transactions, tenant, and security abstractions. Do not create Support-local duplicates.
 - Keep ports technology-neutral and adapters replaceable.
 - Keep reactive operations non-blocking and cancellation-safe.
-- Include migration/backward-compatibility notes for persistence or event changes.
+- Include migration/backward-compatibility notes for persistence or event changes. Legacy outbox rows without sequence metadata require deterministic backfill and must not be described as having their original causal order recovered.
 - Update README and capability matrix when ownership or integration contracts change.
