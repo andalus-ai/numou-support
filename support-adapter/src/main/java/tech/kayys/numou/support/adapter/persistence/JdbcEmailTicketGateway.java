@@ -57,8 +57,8 @@ public class JdbcEmailTicketGateway implements TicketGateway {
 
         return transaction.execute(connection -> {
             tickets.saveNew(connection, ticket);
-            threads.recordMessage(connection, route, email.messageId(), ticketId);
             outbox.appendWithinTransaction(connection, ticket.pullDomainEvents());
+            threads.recordMessage(connection, route, email.messageId(), ticketId);
             return new EmailProcessingResult(ticketId, EmailProcessingResult.Outcome.TICKET_CREATED);
         }).subscribeAsCompletionStage();
     }
@@ -83,8 +83,8 @@ public class JdbcEmailTicketGateway implements TicketGateway {
                     java.util.UUID.randomUUID(), email.from().value(), email.body(), false, email.receivedAt()),
                     email.receivedAt());
             tickets.save(connection, ticket, expectedVersion);
-            threads.recordMessage(connection, route, email.messageId(), ticketId);
             outbox.appendWithinTransaction(connection, ticket.pullDomainEvents());
+            threads.recordMessage(connection, route, email.messageId(), ticketId);
             return new EmailProcessingResult(ticketId, EmailProcessingResult.Outcome.PUBLIC_REPLY_ADDED);
         }).subscribeAsCompletionStage();
     }
