@@ -33,26 +33,38 @@ public class JdbcTicketRepository implements TicketRepository {
     public Uni<Ticket> saveNew(Ticket ticket) {
         Objects.requireNonNull(ticket, "ticket cannot be null");
         return blocking(() -> {
-            if (ticket.getVersion() != 0) {
-                throw new IllegalArgumentException("A new ticket must start at version zero");
-            }
-            String sql = """
-                    INSERT INTO support_ticket (
-                        ticket_id, tenant_id, requester_kind, requester_participant_id,
-                        requester_role, requester_external_reference, ticket_type, priority,
-                        status, waiting_reason, assigned_agent_id, assigned_at, resolved_at,
-                        closed_at, subject, description, created_at, updated_at, version
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """;
-            try (Connection c = dataSource.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
-                bindTicket(ps, ticket, 1);
-                ps.executeUpdate();
-                insertMissingComments(c, ticket);
-                return ticket;
+            try (Connection connection = dataSource.getConnection()) {
+                return saveNew(connection, ticket);
             } catch (SQLException e) {
                 throw persistenceFailure("insert ticket", e);
             }
         });
+    }
+
+    /**
+     * Inserts a ticket using a connection owned by the caller's transaction.
+     * Package-private so only adapter-level transaction coordinators can use it.
+     */
+    Ticket saveNew(Connection connection, Ticket ticket) throws SQLException {
+        Objects.requireNonNull(connection, "connection cannot be null");
+        Objects.requireNonNull(ticket, "ticket cannot be null");
+        if (ticket.getVersion() != 0) {
+            throw new IllegalArgumentException("A new ticket must start at version zero");
+        }
+        String sql = """
+                INSERT INTO support_ticket (
+                    ticket_id, tenant_id, requester_kind, requester_participant_id,
+                    requester_role, requester_external_reference, ticket_type, priority,
+                    status, waiting_reason, assigned_agent_id, assigned_at, resolved_at,
+                    closed_at, subject, description, created_at, updated_at, version
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            bindTicket(statement, ticket, 1);
+            statement.executeUpdate();
+            insertMissingComments(connection, ticket);
+            return ticket;
+        }
     }
 
     @Override
@@ -62,31 +74,46 @@ public class JdbcTicketRepository implements TicketRepository {
             return Uni.createFrom().failure(new IllegalArgumentException("Invalid expected ticket version"));
         }
         return blocking(() -> {
-            String sql = """
-                    UPDATE support_ticket SET requester_kind = ?, requester_participant_id = ?,
-                        requester_role = ?, requester_external_reference = ?, ticket_type = ?,
-                        priority = ?, status = ?, waiting_reason = ?, assigned_agent_id = ?,
-                        assigned_at = ?, resolved_at = ?, closed_at = ?, subject = ?, description = ?,
-                        updated_at = ?, version = ?
-                    WHERE tenant_id = ? AND ticket_id = ? AND version = ?
-                    """;
-            try (Connection c = dataSource.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
-                int i = bindMutableTicket(ps, ticket, 1);
-                ps.setObject(i++, ticket.tenantId().value());
-                ps.setObject(i++, ticket.id().value());
-                ps.setInt(i, expectedVersion);
-                if (ps.executeUpdate() != 1) {
-                    throw new TicketConcurrencyException(
-                            "Ticket changed concurrently or is no longer available in this tenant");
-                }
-                insertMissingComments(c, ticket);
-                return ticket;
+            try (Connection connection = dataSource.getConnection()) {
+                return save(connection, ticket, expectedVersion);
             } catch (TicketConcurrencyException e) {
                 throw e;
             } catch (SQLException e) {
                 throw persistenceFailure("update ticket", e);
             }
         });
+    }
+
+    /**
+     * Updates a ticket using a connection owned by the caller's transaction.
+     * The tenant/ID/expected-version predicate remains enforced in PostgreSQL.
+     */
+    Ticket save(Connection connection, Ticket ticket, int expectedVersion) throws SQLException {
+        Objects.requireNonNull(connection, "connection cannot be null");
+        Objects.requireNonNull(ticket, "ticket cannot be null");
+        if (expectedVersion < 0 || ticket.getVersion() < expectedVersion) {
+            throw new IllegalArgumentException("Invalid expected ticket version");
+        }
+        String sql = """
+                UPDATE support_ticket SET requester_kind = ?, requester_participant_id = ?,
+                    requester_role = ?, requester_external_reference = ?, ticket_type = ?,
+                    priority = ?, status = ?, waiting_reason = ?, assigned_agent_id = ?,
+                    assigned_at = ?, resolved_at = ?, closed_at = ?, subject = ?, description = ?,
+                    updated_at = ?, version = ?
+                WHERE tenant_id = ? AND ticket_id = ? AND version = ?
+                """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            int i = bindMutableTicket(statement, ticket, 1);
+            statement.setObject(i++, ticket.tenantId().value());
+            statement.setObject(i++, ticket.id().value());
+            statement.setInt(i, expectedVersion);
+            if (statement.executeUpdate() != 1) {
+                throw new TicketConcurrencyException(
+                        "Ticket changed concurrently or is no longer available in this tenant");
+            }
+            insertMissingComments(connection, ticket);
+            return ticket;
+        }
     }
 
     @Override

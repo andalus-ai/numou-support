@@ -122,6 +122,44 @@ class EmailToTicketServiceTest {
     }
 
     @Test
+    void rejectsMultipleRecipientsBeforeTenantRoutingOrIdempotency() {
+        AtomicInteger calls = new AtomicInteger();
+        EmailToTicketService service = new EmailToTicketService(
+                recipient -> {
+                    calls.incrementAndGet();
+                    return CompletableFuture.failedStage(new AssertionError("routing must not run"));
+                },
+                (route, references, token) -> CompletableFuture.failedStage(
+                        new AssertionError("thread lookup must not run")),
+                sender -> CompletableFuture.failedStage(new AssertionError("requester lookup must not run")),
+                new TicketGateway() {
+                    @Override
+                    public CompletionStage<EmailProcessingResult> createFromEmail(
+                            EmailRoute route, Requester requester, InboundEmail email) {
+                        return CompletableFuture.failedStage(new AssertionError("ticket creation must not run"));
+                    }
+
+                    @Override
+                    public CompletionStage<EmailProcessingResult> addPublicReply(
+                            EmailRoute route, TicketId ticketId, InboundEmail email) {
+                        return CompletableFuture.failedStage(new AssertionError("reply must not run"));
+                    }
+                },
+                (route, messageId, process) -> {
+                    calls.incrementAndGet();
+                    return process.get();
+                });
+
+        InboundEmail multiRecipient = new InboundEmail("multi-1", SENDER,
+                List.of(RECIPIENT, new EmailAddress("sales@example.com")), List.of(),
+                "Need help", "Please help", Instant.parse("2026-12-19T00:00:00Z"), Map.of());
+
+        assertThatThrownBy(() -> service.process(multiRecipient, List.of(), null).toCompletableFuture().join())
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
+        assertThat(calls).hasValue(0);
+    }
+
+    @Test
     void duplicateMessageDoesNotInvokeTicketProcessing() {
         EmailRoute route = new EmailRoute(TenantId.generate(), "general");
         AtomicInteger processingCalls = new AtomicInteger();

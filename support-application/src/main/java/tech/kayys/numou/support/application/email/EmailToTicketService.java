@@ -36,6 +36,10 @@ public final class EmailToTicketService {
             return CompletableFuture.failedStage(
                     new IllegalArgumentException("Support-originated email cannot be ingested"));
         }
+        if (email.to().size() != 1) {
+            return CompletableFuture.failedStage(new IllegalArgumentException(
+                    "Email intake requires exactly one recipient until multi-recipient routing is supported"));
+        }
         EmailAddress recipient = email.to().getFirst();
         return routing.resolve(recipient).thenCompose(route ->
                 idempotency.processOnce(route, email.messageId(), () ->
