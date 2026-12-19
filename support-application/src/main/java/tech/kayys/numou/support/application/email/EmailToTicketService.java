@@ -42,13 +42,13 @@ public final class EmailToTicketService {
         }
         EmailAddress recipient = email.to().getFirst();
         return routing.resolve(recipient).thenCompose(route ->
-                idempotency.processOnce(route, email.messageId(), () ->
+                idempotency.processOnceWithClaim(route, email.messageId(), claim ->
                         threadLookup.findTicket(route, references == null ? List.of() : List.copyOf(references),
                                 explicitTicketToken)
                                 .thenCompose(existing -> existing
-                                        .map(ticketId -> ticketGateway.addPublicReply(route, ticketId, email))
+                                        .map(ticketId -> ticketGateway.addPublicReply(route, ticketId, email, claim))
                                         .orElseGet(() -> requesterResolver.resolve(email.from())
                                                 .thenCompose(requester ->
-                                                        ticketGateway.createFromEmail(route, requester, email))))));
+                                                        ticketGateway.createFromEmail(route, requester, email, claim))))));
     }
 }
