@@ -2,7 +2,6 @@ package tech.kayys.numou.support.adapter.persistence;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 import tech.kayys.numou.foundation.domain.tenant.TenantId;
 import tech.kayys.numou.support.application.email.EmailRoute;
@@ -12,8 +11,6 @@ import tech.kayys.numou.support.domain.ticket.TicketId;
 import tech.kayys.numou.support.domain.ticket.TicketPriority;
 import tech.kayys.numou.support.domain.ticket.TicketType;
 
-import javax.sql.DataSource;
-import java.sql.Connection;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -24,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.*;
 @QuarkusTest
 @QuarkusTestResource(SupportPostgresTestResource.class)
 class JdbcEmailThreadLookupTest {
-    @Inject DataSource dataSource;
     @Inject SupportJdbcTransaction transaction;
     @Inject JdbcTicketRepository tickets;
     @Inject JdbcSupportEventPublisher outbox;
