@@ -12,7 +12,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 | Comments and notes | Comment content, author reference, internal/customer visibility | Document/Asset for attachments later | Foundation exists |
 | Knowledge base | Support knowledge article and publication semantics | Search/indexing and Document storage via ports | Minimal model exists |
 | Portal API | Versioned ticket create/read contracts and safe DTOs | API gateway/runtime composition | Initial endpoints exist |
-| Email intake | Email-to-ticket orchestration and correlation contract | Provider adapter + shared Reliability inbox | Application contract tests exist; ambiguous multi-recipient routing fails closed; transactional adapter gate documented |
+| Email intake | Email-to-ticket orchestration and tenant-scoped thread correlation | Provider adapter + shared Reliability inbox | Transaction-bound Message-ID correlation lookup/record primitives added; provider and TicketGateway remain gated |
 | Notifications | Notification intent and channel-neutral request | Messaging/notification delivery | Application port exists |
 | Queue and routing | Support queue, routing rules, assignment eligibility | Workforce skills/availability; optional scheduling | Planned |
 | SLA and escalation | Response/resolution policies, business calendars, breach/escalation facts | Scheduling/calendar and notification delivery | Planned |
@@ -87,7 +87,8 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [x] Add connection-aware ticket insert/update primitives and outbox append; keep JDBC connections out of application/domain APIs.
 - [x] Delegate inbox completion through the shared `JdbcInboxCompletionPort` SPI; host composition supplies the shared Reliability adapter.
 - [ ] Execute PostgreSQL integration tests proving ticket + outbox + shared inbox commit and rollback on one connection.
-- [ ] Add the transaction-bound tenant-scoped thread lookup and email ticket/reply gateway before wiring a production provider.
+- [x] Add tenant-scoped email Message-ID correlation storage with transaction-bound lookup/record primitives and cross-tenant isolation tests (execution pending).
+- [ ] Implement the transaction-bound email ticket/reply gateway before wiring a production provider.
 - [x] Harden email-to-ticket application orchestration tests for create, thread reply, duplicate short-circuit, and normalized headers.
 - [x] Stop trusting caller-controlled `X-Numou-Support` headers; outbound-origin suppression now requires trusted channel provenance.
 - [ ] Implement production email adapter using the shared inbox with atomic ticket/inbox completion and provider acknowledgement after commit.
