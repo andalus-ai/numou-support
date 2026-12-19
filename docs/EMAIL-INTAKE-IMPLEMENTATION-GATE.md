@@ -40,11 +40,20 @@ The success case expects all three effects to commit. The rollback case throws a
 - Completed duplicates short-circuit; live claim contention is retryable; false/stale completion aborts the transaction; failed processing releases only its own claim.
 - The shared Reliability ports are optional at host composition but the email path fails closed if they are absent.
 
+## M2.12 authenticated webhook boundary
+
+- `InboundEmailWebhookService` authenticates the untouched raw body before invoking a provider-specific decoder, then delegates to the M2.11 tenant-routing/shared-inbox workflow.
+- `EmailWebhookAuthenticator` and `ProviderEmailDecoder` are replaceable application ports; no provider SDK or vendor payload is embedded in the Support domain.
+- `HmacSha256EmailWebhookAuthenticator` supports only the explicitly documented timestamp-dot-body HMAC-SHA256 format. It enforces a configurable body limit and timestamp tolerance, rejects ambiguous signature headers, requires at least 256-bit secret material, compares MACs in constant time, and zeroes the resolver-owned key bytes.
+- The generic HMAC format is not asserted to match any named provider. Provider-specific signature canonicalization, event envelope, MIME decoding, key rotation, and attachment download remain the provider adapter's responsibility.
+- The webhook service is an application boundary only; no public HTTP endpoint is enabled until a concrete provider and its authentication/decoder contract are selected and wired.
+
 ## Remaining work before provider intake
 
 1. Execute the Java 21 / Quarkus 4 PostgreSQL tests, including shared inbox completion, duplicate delivery, cross-tenant identical Message-ID isolation, stale claim-token fencing, rollback, and crash-after-commit redelivery.
-2. Add authenticated provider webhook handling, signature/replay validation, trusted outbound provenance, MIME/attachment parsing, and provider acknowledgement only after commit.
-3. Define queue assignment persistence and verified explicit ticket-token behavior before exposing those features.
+2. Select a concrete provider and implement its exact signature/replay rules, key rotation, payload/MIME decoder, HTTP endpoint wiring, and acknowledgement only after the M2.11 transaction completes.
+3. Verify shared Document/Asset upload and malware-scanning contracts before accepting attachments; enforce MIME nesting, part-count, decoded-size, filename, content-type, and archive-expansion limits.
+4. Define queue assignment persistence and verified explicit ticket-token behavior before exposing those features.
 
 Production provider intake remains disabled until those steps and provider-backed tests pass.
 
@@ -56,4 +65,4 @@ Production provider intake remains disabled until those steps and provider-backe
 
 ## Validation status
 
-The PostgreSQL integration tests are added but not executed. No Maven build, Testcontainers run, or CI verification is claimed. M2.11 remains a draft until the integrated workspace confirms shared Reliability composition and the transaction tests pass.
+The PostgreSQL integration tests and HMAC verifier unit tests are added but not executed. No Maven build, Testcontainers run, or CI verification is claimed. M2.11 transaction verification and a provider-specific M2.12 adapter remain required before enabling production intake.
