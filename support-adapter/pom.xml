@@ -30,7 +30,6 @@
             <groupId>tech.kayys.numou</groupId>
             <artifactId>numou-reliability-spi</artifactId>
             <version>${project.version}</version>
-            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>tech.kayys.numou</groupId>
