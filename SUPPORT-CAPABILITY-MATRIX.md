@@ -12,7 +12,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 | Comments and notes | Comment content, author reference, internal/customer visibility | Document/Asset for attachments later | Foundation exists |
 | Knowledge base | Support knowledge article and publication semantics | Search/indexing and Document storage via ports | Minimal model exists |
 | Portal API | Versioned ticket create/read contracts and safe DTOs | API gateway/runtime composition | Initial endpoints exist |
-| Email intake | Email-to-ticket orchestration and correlation contract | Messaging/email transport adapter + shared Reliability inbox | Application service/ports and contract tests exist; production adapter pending |
+| Email intake | Email-to-ticket orchestration and correlation contract | Provider adapter + shared Reliability inbox | Application contract tests exist; ambiguous multi-recipient routing fails closed; transactional adapter gate documented |
 | Notifications | Notification intent and channel-neutral request | Messaging/notification delivery | Application port exists |
 | Queue and routing | Support queue, routing rules, assignment eligibility | Workforce skills/availability; optional scheduling | Planned |
 | SLA and escalation | Response/resolution policies, business calendars, breach/escalation facts | Scheduling/calendar and notification delivery | Planned |
