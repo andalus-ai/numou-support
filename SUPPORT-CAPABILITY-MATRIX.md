@@ -83,6 +83,11 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [ ] Prove broker redelivery, replay audit atomicity, and JTA rollback with integrated Quarkus/PostgreSQL tests.
 - [ ] Run relay integration tests against a real broker and verify consumer inbox idempotency, retry/DLQ handling, and aggregate ordering.
 - [x] Align future inbound Support consumers with the shared Numou transaction-bound inbox contract; no Support-local inbox is introduced.
+- [x] Add an adapter-only JTA JDBC transaction scope that hands one caller-owned connection to all participating persistence operations.
+- [x] Add connection-aware ticket insert/update primitives and outbox append; keep JDBC connections out of application/domain APIs.
+- [x] Delegate inbox completion through the shared `JdbcInboxCompletionPort` SPI; host composition supplies the shared Reliability adapter.
+- [ ] Execute PostgreSQL integration tests proving ticket + outbox + shared inbox commit and rollback on one connection.
+- [ ] Add the transaction-bound tenant-scoped thread lookup and email ticket/reply gateway before wiring a production provider.
 - [x] Harden email-to-ticket application orchestration tests for create, thread reply, duplicate short-circuit, and normalized headers.
 - [x] Stop trusting caller-controlled `X-Numou-Support` headers; outbound-origin suppression now requires trusted channel provenance.
 - [ ] Implement production email adapter using the shared inbox with atomic ticket/inbox completion and provider acknowledgement after commit.
