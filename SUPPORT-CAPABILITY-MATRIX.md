@@ -12,7 +12,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 | Comments and notes | Comment content, author reference, internal/customer visibility | Document/Asset for attachments later | Foundation exists |
 | Knowledge base | Support knowledge article and publication semantics | Search/indexing and Document storage via ports | Minimal model exists |
 | Portal API | Versioned ticket create/read contracts and safe DTOs | API gateway/runtime composition | Initial endpoints exist |
-| Email intake | Email-to-ticket orchestration, tenant-scoped thread correlation, and external reply attribution | Provider adapter + shared Reliability inbox | Transaction-bound JDBC TicketGateway for create/public reply; external author model; provider and shared inbox completion integration remain gated |
+| Email intake | Email-to-ticket orchestration, tenant-scoped thread correlation, and external reply attribution | Provider adapter + shared Reliability inbox | Shared-inbox claim coordinator and claim-aware JDBC TicketGateway complete inbox state atomically with ticket/thread/outbox writes; provider adapter and provider-backed verification remain gated |
 | Notifications | Notification intent and channel-neutral request | Messaging/notification delivery | Application port exists |
 | Queue and routing | Support queue, routing rules, assignment eligibility | Workforce skills/availability; optional scheduling | Planned |
 | SLA and escalation | Response/resolution policies, business calendars, breach/escalation facts | Scheduling/calendar and notification delivery | Planned |
@@ -92,7 +92,9 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [x] Model external comment authors separately from Identity `UserId`; preserve legacy internal comment constructor and migrate nullable author storage safely.
 - [x] Harden email-to-ticket application orchestration tests for create, thread reply, duplicate short-circuit, and normalized headers.
 - [x] Stop trusting caller-controlled `X-Numou-Support` headers; outbound-origin suppression now requires trusted channel provenance.
-- [ ] Integrate the shared Reliability inbox claim/completion into the same JDBC transaction as the email TicketGateway; the current gateway does not yet complete inbox claims.
+- [x] Integrate shared InboxStorePort arrival/claim with tenant-qualified provider Message-ID identity and pass the fencing token through application orchestration.
+- [x] Complete shared JdbcInboxCompletionPort on the same JDBC connection as ticket/comment, thread-reference, outbox, and aggregate-sequence writes; fail/rollback on stale or missing claim.
+- [ ] Execute the new shared-inbox email gateway integration tests against the integrated Quarkus 4 / PostgreSQL runtime.
 - [ ] Implement production email adapter using the shared inbox with atomic ticket/inbox completion and provider acknowledgement after commit.
 - [ ] Add provider-backed integration tests for duplicate delivery, tenant isolation, atomic commit/rollback, and crash-after-commit redelivery.
 
