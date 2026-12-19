@@ -24,15 +24,17 @@ public record TicketComment(
     public TicketComment {
         Objects.requireNonNull(commentId, "commentId cannot be null");
         Objects.requireNonNull(createdAt, "createdAt cannot be null");
-        boolean hasExternalAuthor = externalAuthor != null && !externalAuthor.isBlank();
-        if ((authorId != null) == hasExternalAuthor) {
-            throw new IllegalArgumentException("Exactly one internal or external comment author is required");
-        }
         if (externalAuthor != null) {
             externalAuthor = externalAuthor.trim();
+            if (externalAuthor.isBlank()) {
+                throw new IllegalArgumentException("externalAuthor cannot be blank");
+            }
             if (externalAuthor.length() > 320) {
                 throw new IllegalArgumentException("externalAuthor cannot exceed 320 characters");
             }
+        }
+        if ((authorId != null) == (externalAuthor != null)) {
+            throw new IllegalArgumentException("Exactly one internal or external comment author is required");
         }
         if (body == null || body.isBlank()) {
             throw new IllegalArgumentException("body cannot be blank");
