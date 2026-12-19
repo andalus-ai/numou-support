@@ -66,7 +66,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [x] Implement PostgreSQL lease claim/ack/failure persistence with monotonic fencing and expired-exhausted lease dead-lettering.
 - [x] Add capped exponential full-jitter retry policy and unit tests.
 - [x] Add V3 append-only replay audit schema, tenant-scoped replay persistence, and PostgreSQL tests for tenant mismatch and audit immutability.
-- [ ] Implement scheduled relay against the shared Numou transport SPI.
+- [x] Integrate the shared Numou `EventPublisherPort` / `EventEnvelope` contract without introducing a Support-local broker abstraction.\n- [x] Add versioned `SupportTicketBusinessEvent` carrying persisted event ID, tenant, aggregate identity/sequence, type, schema version, and payload.\n- [x] Add a Quarkus-managed, non-overlapping, bounded relay worker with lease-fenced acknowledgement and capped-jitter retry; disabled by default.\n- [ ] Wire the host-selected production publisher, serializer, and event-type registry; verify broker acknowledgement in the integrated workspace.
 - [x] Add append-only replay audit storage and tenant-scoped atomic replay persistence.
 - [x] Add application replay use case deriving tenant/operator from verified actor and requiring explicit `support.outbox.replay` permission via Identity.
 - [x] Add PostgreSQL Testcontainers coverage for concurrent claimers, stale-worker fencing, last-attempt dead-lettering, and expired exhausted-lease recovery (execution pending).
@@ -75,7 +75,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [x] Include aggregate sequence in the claimed event envelope and document deterministic legacy backfill limitations.
 - [ ] Execute PostgreSQL tests for concurrent sequence allocation, ordered claims, retry/dead-letter blocking, replay unblocking, and historical migration backfill.
 - [ ] Expose an operator replay API only after the shared admin/API authorization conventions are confirmed.
-- [ ] Prove broker redelivery, replay audit atomicity, and JTA rollback with integrated Quarkus/PostgreSQL tests.
+- [ ] Prove broker redelivery, replay audit atomicity, and JTA rollback with integrated Quarkus/PostgreSQL tests.\n- [ ] Run relay integration tests against a real broker and verify consumer inbox idempotency, retry/DLQ handling, and aggregate ordering.
 - [ ] Add idempotent command/channel ingestion and consumer replay tests.
 
 ### M2.1 — Quarkus 4 platform migration
