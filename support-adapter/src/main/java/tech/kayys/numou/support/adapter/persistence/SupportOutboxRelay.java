@@ -129,11 +129,8 @@ public class SupportOutboxRelay {
     }
 
     private Uni<Void> recordFailure(ClaimedSupportEvent claim, Throwable failure) {
+        // Persist only the exception type; provider messages may contain credentials or payload fragments.
         String diagnostic = failure.getClass().getSimpleName();
-        if (failure.getMessage() != null && !failure.getMessage().isBlank()) {
-            diagnostic += ": " + failure.getMessage();
-        }
-        if (diagnostic.length() > 2000) diagnostic = diagnostic.substring(0, 2000);
         Instant retryAt = Instant.now().plus(retryPolicy.nextDelay(claim.attempts()));
         return leases.fail(claim.eventId(), claim.claimToken(), claim.leaseGeneration(),
                         retryAt, diagnostic)
@@ -146,6 +143,7 @@ public class SupportOutboxRelay {
     }
 
     public void logFailure(Throwable failure) {
-        LOG.error("Support outbox relay pass failed", failure);
+        // Avoid logging provider exception messages or payload fragments.
+        LOG.errorf("Support outbox relay pass failed; failureType=%s", failure.getClass().getSimpleName());
     }
 }
