@@ -192,9 +192,15 @@ class EmailToTicketServiceTest {
                 });
 
         assertThatThrownBy(() -> service.process(inbound("outbound-1",
-                Map.of("X-Numou-Support", "true")), List.of(), null).toCompletableFuture().join())
+                Map.of("X-Numou-Support", "true"), true), List.of(), null).toCompletableFuture().join())
                 .hasRootCauseInstanceOf(IllegalArgumentException.class);
         assertThat(calls).hasValue(0);
+    }
+
+    @Test
+    void callerControlledLoopHeaderCannotMarkAnExternalMessageAsSupportOriginated() {
+        InboundEmail forged = inbound("forged-1", Map.of("X-Numou-Support", "true"));
+        assertThat(forged.isSupportOutboundMessage()).isFalse();
     }
 
     @Test
@@ -209,8 +215,14 @@ class EmailToTicketServiceTest {
     }
 
     private static InboundEmail inbound(String messageId, Map<String, String> headers) {
+        return inbound(messageId, headers, false);
+    }
+
+    private static InboundEmail inbound(String messageId, Map<String, String> headers,
+                                        boolean supportOriginated) {
         return new InboundEmail(messageId, SENDER, List.of(RECIPIENT), List.of(),
-                "Need help", "Please help", Instant.parse("2026-12-19T00:00:00Z"), headers);
+                "Need help", "Please help", Instant.parse("2026-12-19T00:00:00Z"),
+                headers, supportOriginated);
     }
 
     private static <T> CompletionStage<T> completed(T value) {
