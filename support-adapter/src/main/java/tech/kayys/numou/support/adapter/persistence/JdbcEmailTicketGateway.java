@@ -2,7 +2,6 @@ package tech.kayys.numou.support.adapter.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import tech.kayys.numou.foundation.domain.tenant.TenantId;
 import tech.kayys.numou.support.application.email.EmailProcessingResult;
 import tech.kayys.numou.support.application.email.EmailRoute;
 import tech.kayys.numou.support.application.email.EmailToTicketPorts.TicketGateway;
