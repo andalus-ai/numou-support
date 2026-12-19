@@ -13,7 +13,7 @@ class TicketCommentAuthorTest {
 
     @Test
     void acceptsInternalIdentityAuthor() {
-        TicketComment comment = new TicketComment(UUID.randomUUID(), UserId.generate(),
+        TicketComment comment = new TicketComment(UUID.randomUUID(), UserId.of(UUID.randomUUID()),
                 "Internal note", true, NOW);
         assertNotNull(comment.authorId());
         assertNull(comment.externalAuthor());
