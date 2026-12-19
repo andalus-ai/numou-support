@@ -6,16 +6,16 @@
 
 Create transaction:
 1. Insert the tenant-scoped Support ticket.
-2. Register the inbound Message-ID in the tenant-qualified thread-reference table.
-3. Append the ticket-created domain event(s) to the transactional outbox.
+2. Append the ticket-created domain event(s) to the transactional outbox.
+3. Register the inbound Message-ID in the tenant-qualified thread-reference table.
 4. Commit through the JTA transaction manager.
 
 Public reply transaction:
 1. Load the ticket by both verified route tenant and ticket ID on the same connection.
 2. Add a public comment with external-channel authorship.
 3. Perform optimistic version-checked ticket update and insert the comment.
-4. Register the inbound Message-ID.
-5. Append ticket-comment event(s) to the transactional outbox.
+4. Append ticket-comment event(s) to the transactional outbox.
+5. Register the inbound Message-ID.
 6. Commit through JTA.
 
 Any failure rolls back all database effects in that operation. Message-ID collisions fail closed.
