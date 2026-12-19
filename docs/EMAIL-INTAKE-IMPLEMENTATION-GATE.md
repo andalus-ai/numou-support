@@ -44,9 +44,9 @@ Production provider intake remains disabled until those steps and provider-backe
 
 ## Dependency composition
 
-- `numou-reliability-spi` is an optional compile dependency for the shared completion contract.
-- `numou-reliability-adapter` is used in adapter tests to exercise the actual Core PostgreSQL completion implementation.
-- A deployed Support host that enables inbound consumers must include the shared Reliability adapter and its migrations/configuration. A Support deployment that does not enable inbound consumers need not activate the Reliability runtime adapter.
+- `numou-reliability-spi` is the lightweight shared contract dependency used by the Support adapter bridge.
+- `numou-reliability-adapter` is test-scoped here to exercise the actual Core PostgreSQL completion implementation.
+- A deployed Support host must include the shared Reliability adapter and its migrations/configuration when it composes the inbox completion bridge for inbound consumers. The bridge is a plain adapter helper, not an unconditional CDI bean, so deployments without inbound intake do not require a Reliability runtime bean.
 
 ## Validation status
 
