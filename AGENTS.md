@@ -34,7 +34,7 @@ Never make domain depend on API, application, adapter, Quarkus, RESTEasy, Hibern
 - Keep internal notes distinct from requester-visible comments. Public projections must use an explicit allow-listed DTO.
 - Enforce legal state transitions in the aggregate. Keep timestamps and version changes consistent with actual state changes.
 - Domain events describe business facts. Use the shared Unit of Work boundary and append events to a durable outbox in the same database transaction as aggregate writes; never publish to a broker from the command transaction.
-- JDBC persistence must run inside the configured JTA Unit of Work. Do not manually commit/rollback a connection enlisted in JTA, and do not move blocking JDBC work onto the event loop.
+- JDBC persistence must run inside the configured JTA Unit of Work. Do not manually commit/rollback a connection enlisted in JTA, and do not move blocking JDBC work onto the event loop. For a workflow that must coordinate Support writes with shared inbox completion, use `SupportJdbcTransaction.execute` and pass its one caller-owned connection to every participating adapter method; never open a second connection inside that callback.
 - Ticket rehydration must restore persisted state without raising new domain events. Persistence mappings must preserve comment visibility and never drop internal notes.
 - An outbox append is not delivery. Add lease fencing, retry/backoff, dead-letter handling, replay audit, and consumer idempotency before claiming reliable delivery.
 - Outbox ordering is scoped by tenant + aggregate type + aggregate ID. Allocate a monotonic sequence in the same JTA transaction as the aggregate write/outbox append; never infer causal order from timestamps.

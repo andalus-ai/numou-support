@@ -1,53 +1,53 @@
-# Email intake implementation gate (M2.7)
+# Email intake implementation gate (M2.8)
 
-## Decision
+## Shared inbox transaction semantics
 
-Do not add or enable a production email webhook/provider adapter until Support can atomically persist the ticket mutation and complete the shared Numou inbox entry. This milestone deliberately hardens the application boundary and records the concrete integration work still required. It does not claim that email intake is production-ready.
+The shared Numou Core contract deliberately separates inbox arrival/claim from domain completion:
 
-## Verified shared Core contract
+- `InboxStorePort` records an arrival and acquires/reclaims a token-fenced lease through the shared Reliability PostgreSQL adapter. Its current implementation uses the reactive Vert.x pool. Arrival and claim are short, independent operations; they do not need to share the Support ticket transaction.
+- `JdbcInboxCompletionPort.markHandled(Connection, eventId, claimToken)` completes the claim on a caller-owned JDBC connection. This completion **must** share the transaction with the consumer's database mutation. It does not acquire, commit, roll back, or close a connection.
+- The tenant-qualified event key is `<resolved-tenant-uuid>:<provider-message-id>`. Tenant authority must come from authenticated provider/runtime routing, not email headers or body content.
 
-The current Numou Core main branch exposes:
+A lease token remains valid after its timestamp expires unless a competing claimant has replaced it. The completion adapter fences by the current token; a false result must abort the Support transaction.
 
-- InboxStorePort for durable arrival, handled lookup, lease claim, release, and token-fenced completion. Its operations return Mutiny Uni values.
-- JdbcInboxCompletionPort.markHandled(Connection, eventId, claimToken) for transaction-bound completion. The caller owns the connection and transaction; auto-commit must be disabled. The adapter does not commit, roll back, close, or acquire a connection.
-- The PostgreSQL PgInboxStore uses a reactive Vert.x Pool for arrival and claim operations. It does not accept a caller-owned JDBC connection for those operations.
+## M2.8 implementation
 
-The shared inbox key must remain tenant-qualified, for example <resolved-tenant-uuid>:<provider-message-id>. Tenant authority comes from authenticated provider/runtime routing, not message headers or body content.
+The Support adapter now has reusable transaction-bound primitives:
 
-## Verified Support integration gap
+- `SupportJdbcTransaction.execute(SqlWork)` opens one JDBC connection inside a JTA transaction, runs blocking work on the Quarkus worker pool, requires auto-commit to be disabled, and closes only the logical connection handle. JTA owns commit/rollback.
+- `JdbcTicketRepository.saveNew(Connection, Ticket)` and `save(Connection, Ticket, expectedVersion)` persist ticket rows/comments using the caller's connection. Existing `TicketRepository` methods remain available and keep their current API.
+- `JdbcSupportEventPublisher.appendWithinTransaction(Connection, events)` appends the Support outbox events and aggregate sequence using the caller's connection. Existing `EventPublisher.publish` remains available for current handlers.
+- `SupportInboxCompletion` delegates to the shared Core `JdbcInboxCompletionPort` SPI. The SPI is an optional adapter dependency; the host must compose the shared Numou Reliability adapter when enabling inbound consumers.
+- No Support-local inbox table, inbox SPI, broker API, or transaction API was introduced.
 
-The current Support JdbcTicketRepository opens a connection internally with DataSource.getConnection() in each persistence operation and closes that handle when the operation completes. The application TicketRepository API does not accept a caller-owned connection or expose a transaction-bound persistence callback.
+The connection-taking methods are adapter-internal implementation primitives. Do not leak `java.sql.Connection` into `support-application` or `support-domain`.
 
-Consequently, the current EmailToTicketPorts.Idempotency callback alone cannot prove that:
+## Transaction integration test
 
-1. the shared inbox claim token is current;
-2. the ticket insert/update and public reply comment are persisted;
-3. JdbcInboxCompletionPort.markHandled updates the inbox row on the same caller-owned JDBC connection; and
-4. all of those effects commit or roll back together.
+`SupportJdbcTransactionTest` exercises the success and forced-rollback paths with PostgreSQL Testcontainers. It uses the shared Core `JdbcInboxCompletionAdapter` implementation and the same connection for:
 
-Do not assume that two independently acquired connections are the same connection merely because they use the same datasource or JTA transaction. The shared completion SPI explicitly requires a caller-owned connection.
+1. inserting a Support ticket;
+2. appending its Support outbox event and aggregate sequence; and
+3. marking the shared inbox event handled.
 
-## Provider capability check
+The success case expects all three effects to commit. The rollback case throws after inbox completion and expects the ticket, outbox row, aggregate sequence, and inbox handled-state update all to roll back. The test is added but has not yet been executed in this environment.
 
-The current numou-notification HTTP provider module contains outbound APNS, FCM, and Web Push delivery providers. It is not an inbound email/webhook adapter and must not be repurposed as one. No verified inbound email provider SPI or production email adapter was found in the inspected Support and Notification trees.
+## Remaining work before provider intake
 
-## M2.7 changes
+1. Add transaction-bound, tenant-scoped thread lookup on the same connection.
+2. Implement the email TicketGateway create/reply paths using the connection-aware repository and outbox primitives; ensure public replies can never create internal notes.
+3. Add the shared inbox arrival/claim orchestration and ensure duplicate completed deliveries short-circuit.
+4. Add authenticated provider webhook handling, signature/replay validation, stable Message-ID normalization, trusted outbound provenance, and provider acknowledgement only after commit.
+5. Execute the Java 21 / Quarkus 4 PostgreSQL tests, including duplicate delivery, cross-tenant identical Message-ID isolation, stale claim-token fencing, rollback, and crash-after-commit redelivery.
 
-- EmailToTicketService now rejects an inbound message unless exactly one To recipient is present. The previous implementation silently selected the first recipient, which could route a multi-recipient message to an unintended tenant or queue.
-- A focused application test proves that a multi-recipient message is rejected before routing, idempotency, requester resolution, thread lookup, or ticket mutation.
-- Contributor guidance and the capability matrix record the shared-inbox transaction gate.
+Production provider intake remains disabled until those steps and provider-backed tests pass.
 
-This is intentionally fail-closed. Multi-recipient support can be added later through an explicit resolver that proves all accepted recipients map to one authorized tenant/queue policy; it must not be implemented by choosing an arbitrary first recipient.
+## Dependency composition
 
-## Required next implementation sequence
-
-1. Introduce a transaction-bound Support persistence boundary that can pass one caller-owned JDBC connection through ticket creation/reply persistence and shared inbox completion. Keep JDBC types in the adapter; do not leak java.sql.Connection into the domain.
-2. Reconcile the shared Reliability reactive arrival/claim API with the JDBC completion contract. If a single transaction across arrival/claim and Support mutation is required, extend/reuse a shared Core contract rather than adding a Support-local inbox or assuming the reactive pool shares the JDBC connection.
-3. Ensure the Support outbox append participates in the same database transaction as the ticket mutation.
-4. Add an authenticated provider adapter only after the transaction boundary is executable. Verify provider signature/authentication, replay windows, stable Message-ID extraction, recipient-to-tenant routing, trusted outbound provenance, and provider acknowledgement only after commit.
-5. Add PostgreSQL Testcontainers coverage for duplicate delivery, cross-tenant identical Message-ID isolation, atomic ticket/inbox/outbox rollback, stale claim-token fencing, crash-after-commit redelivery, and acknowledgement ordering.
-6. Keep provider intake disabled until the integrated Java 21 / Quarkus 4 workspace and provider-backed tests pass.
+- `numou-reliability-spi` is the lightweight shared contract dependency used by the Support adapter bridge.
+- `numou-reliability-adapter` is test-scoped here to exercise the actual Core PostgreSQL completion implementation.
+- A deployed Support host must include the shared Reliability adapter and its migrations/configuration when it composes the inbox completion bridge for inbound consumers. The bridge is a plain adapter helper, not an unconditional CDI bean, so deployments without inbound intake do not require a Reliability runtime bean.
 
 ## Validation status
 
-The application test was added but has not been executed in this environment. No Maven build, PostgreSQL Testcontainers run, provider integration, or CI verification is claimed. The PR remains a draft so the transaction design can be reviewed before any production adapter is introduced.
+The PostgreSQL integration test is added but not executed. No Maven build, Testcontainers run, or CI verification is claimed. The PR remains a draft until the integrated workspace confirms dependency alignment and the transaction tests pass.
