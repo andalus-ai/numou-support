@@ -34,6 +34,16 @@ public final class EmailToTicketPorts {
                                                                InboundEmail email);
     }
 
+    /**
+     * Deduplicates a provider message within the resolved tenant/route.
+     *
+     * <p>Implementations must use a stable provider Message-ID and tenant-qualified
+     * identity, and must not execute {@code process} for an already completed
+     * delivery. For JDBC-backed ticket mutations, the production adapter must
+     * coordinate the ticket write and shared Numou inbox completion in one
+     * database transaction; a separate post-commit inbox update is unsafe.
+     * Do not implement a Support-local inbox table or retry store.</p>
+     */
     public interface Idempotency {
         CompletionStage<EmailProcessingResult> processOnce(EmailRoute route, String messageId,
                 Supplier<CompletionStage<EmailProcessingResult>> process);
