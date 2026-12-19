@@ -40,6 +40,9 @@ Never make domain depend on API, application, adapter, Quarkus, RESTEasy, Hibern
 - Outbox ordering is scoped by tenant + aggregate type + aggregate ID. Allocate a monotonic sequence in the same JTA transaction as the aggregate write/outbox append; never infer causal order from timestamps.
 - Relay claims must exclude an event while any lower-sequence event for the same aggregate remains unpublished, including leased, retrying, or dead-lettered events. A dead-letter blocks only its aggregate stream until replay and successful acknowledgement.
 - Treat inbound email/webhook/event delivery as at-least-once. Require deduplication and replay-safe behavior before adding production channel adapters.
+- For inbound event consumers, reuse Numou Core's `InboxStorePort` and `JdbcInboxCompletionPort`; do not create Support-local inbox tables or idempotency SPIs. Use a tenant-qualified key (`<verified-tenant-uuid>:<producer-event-id>`), resolve tenant from verified transport/runtime context, and compare it with the envelope.
+- For JDBC consumers, record arrival/claim through the shared inbox, then perform the Support domain mutation and `JdbcInboxCompletionPort.markHandled` on the same caller-owned connection with auto-commit disabled. Roll back if completion returns false; acknowledge the broker only after commit. See `docs/INBOUND-IDEMPOTENCY.md`.
+- The inbox provides replay-safe database effects, not exactly-once delivery. Put external side effects behind the transactional Support outbox.
 - Avoid logging message bodies, attachments, or personal data. Define retention and redaction for new data-bearing features.
 
 ## Security
@@ -62,6 +65,7 @@ Never make domain depend on API, application, adapter, Quarkus, RESTEasy, Hibern
 - Application tests cover tenant isolation, ownership, authorization, idempotency, and failures.
 - Adapter tests cover external mapping, transaction boundaries, retries, and replay.
 - API tests prove caller-supplied tenant/requester IDs cannot override verified context and internal notes never leak.
+- For inbound consumers, test duplicate delivery, cross-tenant key isolation, stale-token fencing, atomic domain/inbox rollback, crash-after-commit redelivery, and broker acknowledgement ordering.
 - Add architecture tests for module dependency direction.
 - Never claim build/test success unless actually executed with the required parent and dependencies.
 
