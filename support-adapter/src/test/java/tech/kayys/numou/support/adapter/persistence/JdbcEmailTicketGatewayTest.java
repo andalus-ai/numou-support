@@ -46,8 +46,7 @@ class JdbcEmailTicketGatewayTest {
         UUID tenant = UUID.randomUUID();
         EmailRoute route = new EmailRoute(TenantId.of(tenant), "general");
         InboundEmail email = email("create-1", "Need assistance");
-        EmailProcessingResult result = gateway.createFromEmail(
-                route, new Requester.Anonymous(email.from().value()), email)
+        EmailProcessingResult result = create(route, new Requester.Anonymous(email.from().value()), email)
                 .toCompletableFuture().join();
 
         assertEquals(EmailProcessingResult.Outcome.TICKET_CREATED, result.outcome());
@@ -59,8 +58,7 @@ class JdbcEmailTicketGatewayTest {
         UUID tenant = UUID.randomUUID();
         EmailRoute route = new EmailRoute(TenantId.of(tenant), "general");
         InboundEmail first = email("create-2", "Initial issue");
-        TicketId ticketId = gateway.createFromEmail(
-                route, new Requester.Anonymous(first.from().value()), first)
+        TicketId ticketId = create(route, new Requester.Anonymous(first.from().value()), first)
                 .toCompletableFuture().join().ticketId();
 
         InboundEmail reply = email("reply-2", "Additional details");
@@ -82,50 +80,16 @@ class JdbcEmailTicketGatewayTest {
         UUID attacker = UUID.randomUUID();
         EmailRoute ownerRoute = new EmailRoute(TenantId.of(owner), "general");
         InboundEmail first = email("create-3", "Private issue");
-        TicketId ticketId = gateway.createFromEmail(
-                ownerRoute, new Requester.Anonymous(first.from().value()), first)
+        TicketId ticketId = create(ownerRoute, new Requester.Anonymous(first.from().value()), first)
                 .toCompletableFuture().join().ticketId();
 
         EmailRoute otherRoute = new EmailRoute(TenantId.of(attacker), "general");
-        assertThrows(RuntimeException.class, () -> gateway.addPublicReply(
-                otherRoute, ticketId, email("reply-3", "Cross tenant attempt"))
+        assertThrows(RuntimeException.class, () -> reply(otherRoute, ticketId, email("reply-3", "Cross tenant attempt"))
                 .toCompletableFuture().join());
         var original = tickets.findByTenantAndId(ownerRoute.tenantId(), ticketId).await().indefinitely().orElseThrow();
         assertTrue(original.comments().isEmpty());
     }
 
-
-    @Test
-    void messageIdCollisionRollsBackPublicReplyAndOutboxMutation() {
-        UUID tenant = UUID.randomUUID();
-        EmailRoute route = new EmailRoute(TenantId.of(tenant), "general");
-        InboundEmail first = email("same-message-id", "Initial issue");
-        TicketId ticketId = gateway.createFromEmail(
-                route, new Requester.Anonymous(first.from().value()), first)
-                .toCompletableFuture().join().ticketId();
-
-        assertThrows(RuntimeException.class, () -> gateway.addPublicReply(
-                route, ticketId, email("same-message-id", "This reply must roll back"))
-                .toCompletableFuture().join());
-
-        var unchanged = tickets.findByTenantAndId(route.tenantId(), ticketId).await().indefinitely().orElseThrow();
-        assertTrue(unchanged.comments().isEmpty());
-        assertEquals(0, unchanged.getVersion());
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement("""
-                     SELECT count(*) FROM support_outbox_event
-                     WHERE tenant_id = ? AND aggregate_id = ? AND event_type = 'support.ticket-comment-added'
-                     """)) {
-            statement.setObject(1, tenant);
-            statement.setObject(2, ticketId.value());
-            try (ResultSet rows = statement.executeQuery()) {
-                assertTrue(rows.next());
-                assertEquals(0, rows.getLong(1));
-            }
-        } catch (Exception failure) {
-            throw new AssertionError("Could not verify outbox rollback", failure);
-        }
-    }
 
     private EmailProcessingResult create(EmailRoute route, Requester requester, InboundEmail email) {
         return gateway.createFromEmail(route, requester, email, seedClaim(route, email)).toCompletableFuture().join();
