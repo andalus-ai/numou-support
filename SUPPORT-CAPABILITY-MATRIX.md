@@ -32,6 +32,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - **Workflow:** emit business facts and invoke explicit workflow ports. Do not embed orchestration in the Ticket aggregate.
 - **History / Audit:** emit immutable domain facts; shared audit storage and timeline query infrastructure remain shared capabilities.
 - **Tenancy:** tenant identity is mandatory for every aggregate and repository operation; Support does not provision tenants.
+- **Reliability / inbound events:** use Numou Core's shared `InboxStorePort` and, for JDBC consumers, `JdbcInboxCompletionPort`. Tenant-qualify event keys and commit inbox completion with the domain mutation on the same connection. See [Inbound Idempotency Contract](docs/INBOUND-IDEMPOTENCY.md); do not add a Support-local inbox.
 
 ## Non-goals
 - Reimplement CRM contact/profile/company data.
@@ -40,6 +41,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - Store document binaries in ticket records.
 - Embed a general-purpose workflow engine in Support.
 - Use tickets as a generic task/project/queue abstraction.
+- Create Support-specific copies of shared reliability inbox/idempotency infrastructure.
 
 ## Delivery sequence
 
@@ -80,7 +82,8 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [ ] Expose an operator replay API only after the shared admin/API authorization conventions are confirmed.
 - [ ] Prove broker redelivery, replay audit atomicity, and JTA rollback with integrated Quarkus/PostgreSQL tests.
 - [ ] Run relay integration tests against a real broker and verify consumer inbox idempotency, retry/DLQ handling, and aggregate ordering.
-- [ ] Add idempotent command/channel ingestion and consumer replay tests.
+- [x] Align future inbound Support consumers with the shared Numou transaction-bound inbox contract; no Support-local inbox is introduced.
+- [ ] Add inbound consumer implementation and tenant-scoped duplicate/replay tests when a concrete channel/event consumer is selected.
 
 ### M2.1 — Quarkus 4 platform migration
 - [x] Set Quarkus platform BOM and Maven plugin baseline to 4.0.1.
