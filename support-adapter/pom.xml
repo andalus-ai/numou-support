@@ -28,6 +28,12 @@
         </dependency>
         <dependency>
             <groupId>tech.kayys.numou</groupId>
+            <artifactId>numou-reliability-spi</artifactId>
+            <version>${project.version}</version>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>tech.kayys.numou</groupId>
             <artifactId>numou-identity-application</artifactId>
             <version>${project.version}</version>
         </dependency>
@@ -95,6 +101,12 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>tech.kayys.numou</groupId>
+            <artifactId>numou-reliability-adapter</artifactId>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
