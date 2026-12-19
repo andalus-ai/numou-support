@@ -12,7 +12,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 | Comments and notes | Comment content, author reference, internal/customer visibility | Document/Asset for attachments later | Foundation exists |
 | Knowledge base | Support knowledge article and publication semantics | Search/indexing and Document storage via ports | Minimal model exists |
 | Portal API | Versioned ticket create/read contracts and safe DTOs | API gateway/runtime composition | Initial endpoints exist |
-| Email intake | Email-to-ticket orchestration, tenant-scoped thread correlation, and external reply attribution | Provider adapter + shared Reliability inbox | Shared-inbox claim coordinator and claim-aware JDBC TicketGateway complete inbox state atomically with ticket/thread/outbox writes; provider adapter and provider-backed verification remain gated |
+| Email intake | Email-to-ticket orchestration, tenant-scoped thread correlation, and external reply attribution | Provider-specific webhook adapter/decoder + shared Reliability inbox | Shared-inbox claim-aware JDBC path plus provider-neutral authenticated webhook contracts and generic HMAC verifier; named provider decoder, HTTP wiring, MIME/attachments, and provider-backed verification remain gated |
 | Notifications | Notification intent and channel-neutral request | Messaging/notification delivery | Application port exists |
 | Queue and routing | Support queue, routing rules, assignment eligibility | Workforce skills/availability; optional scheduling | Planned |
 | SLA and escalation | Response/resolution policies, business calendars, breach/escalation facts | Scheduling/calendar and notification delivery | Planned |
@@ -95,6 +95,9 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [x] Integrate shared InboxStorePort arrival/claim with tenant-qualified provider Message-ID identity and pass the fencing token through application orchestration.
 - [x] Complete shared JdbcInboxCompletionPort on the same JDBC connection as ticket/comment, thread-reference, outbox, and aggregate-sequence writes; fail/rollback on stale or missing claim.
 - [ ] Execute the new shared-inbox email gateway integration tests against the integrated Quarkus 4 / PostgreSQL runtime.
+- [x] Add provider-neutral authenticated webhook service contracts and a timestamped HMAC-SHA256 verifier over exact raw request bytes; enforce body bounds, one signature header, constant-time comparison, and secret zeroing.
+- [ ] Select a concrete email provider and implement its documented signature canonicalization, key rotation, payload/MIME decoder, HTTP endpoint wiring, and acknowledgement-after-commit.
+- [ ] Implement attachment handoff through the shared Document/Asset contracts after verifying their upload and malware-scanning APIs.
 - [ ] Implement production email adapter using the shared inbox with atomic ticket/inbox completion and provider acknowledgement after commit.
 - [ ] Add provider-backed integration tests for duplicate delivery, tenant isolation, atomic commit/rollback, and crash-after-commit redelivery.
 
