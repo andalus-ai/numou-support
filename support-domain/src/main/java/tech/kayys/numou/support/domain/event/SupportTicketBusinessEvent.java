@@ -23,6 +23,9 @@ public record SupportTicketBusinessEvent(
         Instant occurredAt,
         String eventType,
         int schemaVersion,
+        String aggregateType,
+        UUID aggregateId,
+        long aggregateSequence,
         Map<String, Object> data) implements BusinessEvent {
 
     public SupportTicketBusinessEvent {
@@ -33,6 +36,11 @@ public record SupportTicketBusinessEvent(
         }
         if (schemaVersion < 1) {
             throw new IllegalArgumentException("schemaVersion must be positive");
+        }
+        Objects.requireNonNull(aggregateType, "aggregateType");
+        Objects.requireNonNull(aggregateId, "aggregateId");
+        if (aggregateSequence < 1) {
+            throw new IllegalArgumentException("aggregateSequence must be positive");
         }
         Objects.requireNonNull(data, "data");
         data = Collections.unmodifiableMap(new LinkedHashMap<>(data));
