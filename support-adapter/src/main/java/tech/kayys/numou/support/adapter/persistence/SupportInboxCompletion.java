@@ -1,7 +1,5 @@
 package tech.kayys.numou.support.adapter.persistence;
 
-import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
 import tech.kayys.numou.reliability.spi.port.JdbcInboxCompletionPort;
 
 import java.sql.Connection;
@@ -10,11 +8,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 /** Delegates inbox completion to the shared Numou Reliability SPI. */
-@ApplicationScoped
 public class SupportInboxCompletion {
     private final JdbcInboxCompletionPort completionPort;
 
-    @Inject
     public SupportInboxCompletion(JdbcInboxCompletionPort completionPort) {
         this.completionPort = Objects.requireNonNull(completionPort, "completionPort cannot be null");
     }
