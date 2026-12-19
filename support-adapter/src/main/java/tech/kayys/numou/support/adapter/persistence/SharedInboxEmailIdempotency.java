@@ -2,9 +2,9 @@ package tech.kayys.numou.support.adapter.persistence;
 
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import tech.kayys.numou.reliability.spi.port.InboxStorePort;
-import tech.kayys.numou.support.application.email.EmailAddress;
 import tech.kayys.numou.support.application.email.EmailIntakeBusyException;
 import tech.kayys.numou.support.application.email.EmailProcessingResult;
 import tech.kayys.numou.support.application.email.EmailRoute;
@@ -19,29 +19,38 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
-/**
- * Email idempotency coordinator backed by Numou Core's shared inbox.
- * Tenant identity is taken only from the already-resolved EmailRoute.
- */
+/** Email idempotency coordinator backed by Numou Core's shared inbox. */
 @ApplicationScoped
 public class SharedInboxEmailIdempotency implements Idempotency {
     private static final String EVENT_TYPE = "support.email-received";
     private static final Duration CLAIM_LEASE = Duration.ofMinutes(5);
 
-    private final InboxStorePort inbox;
+    private final Instance<InboxStorePort> inboxProvider;
 
     @Inject
-    public SharedInboxEmailIdempotency(InboxStorePort inbox) {
-        this.inbox = Objects.requireNonNull(inbox, "inbox cannot be null");
+    public SharedInboxEmailIdempotency(Instance<InboxStorePort> inboxProvider) {
+        this.inboxProvider = Objects.requireNonNull(inboxProvider, "inboxProvider cannot be null");
     }
 
     @Override
     public CompletionStage<EmailProcessingResult> processOnce(
+            EmailRoute route, String messageId, Supplier<CompletionStage<EmailProcessingResult>> process) {
+        return processOnceWithClaim(route, messageId, ignored -> process.get());
+    }
+
+    @Override
+    public CompletionStage<EmailProcessingResult> processOnceWithClaim(
             EmailRoute route, String messageId,
             Function<InboxClaim, CompletionStage<EmailProcessingResult>> process) {
         Objects.requireNonNull(route, "route cannot be null");
         Objects.requireNonNull(process, "process cannot be null");
+        if (!inboxProvider.isResolvable()) {
+            return CompletableFuture.failedStage(new IllegalStateException(
+                    "Shared Numou InboxStorePort is not configured; email intake must remain disabled"));
+        }
+        InboxStorePort inbox = inboxProvider.get();
         final String eventId = route.tenantId().value() + ":" + normalizeMessageId(messageId);
         return inbox.recordArrival(eventId, EVENT_TYPE).subscribeAsCompletionStage()
                 .thenCompose(arrival -> {
@@ -54,9 +63,7 @@ public class SharedInboxEmailIdempotency implements Idempotency {
                     return inbox.claim(eventId, token, now, now.plus(CLAIM_LEASE))
                             .subscribeAsCompletionStage()
                             .thenCompose(acquired -> {
-                                if (!acquired) {
-                                    return CompletableFuture.failedStage(new EmailIntakeBusyException());
-                                }
+                                if (!acquired) return CompletableFuture.failedStage(new EmailIntakeBusyException());
                                 CompletionStage<EmailProcessingResult> work;
                                 try {
                                     work = Objects.requireNonNull(process.apply(new InboxClaim(eventId, token)),
@@ -67,8 +74,6 @@ public class SharedInboxEmailIdempotency implements Idempotency {
                                 return work.handle((result, failure) -> new WorkResult(result, failure))
                                         .thenCompose(outcome -> {
                                             if (outcome.failure() == null) {
-                                                // The JDBC gateway completed this exact claim on the
-                                                // ticket/outbox/thread transaction's connection.
                                                 return CompletableFuture.completedFuture(outcome.result());
                                             }
                                             return inbox.releaseClaim(eventId, token).subscribeAsCompletionStage()
