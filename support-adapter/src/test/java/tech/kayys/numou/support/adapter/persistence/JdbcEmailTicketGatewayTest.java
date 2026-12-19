@@ -51,6 +51,7 @@ class JdbcEmailTicketGatewayTest {
 
         assertEquals(EmailProcessingResult.Outcome.TICKET_CREATED, result.outcome());
         assertTrue(tickets.findByTenantAndId(route.tenantId(), result.ticketId()).await().indefinitely().isPresent());
+        assertTrue(inboxHandled(route, email));
     }
 
     @Test
@@ -72,6 +73,7 @@ class JdbcEmailTicketGatewayTest {
         assertEquals(reply.from().value(), comment.externalAuthor());
         assertNull(comment.authorId());
         assertFalse(comment.internal());
+        assertTrue(inboxHandled(route, reply));
     }
 
     @Test
@@ -91,6 +93,32 @@ class JdbcEmailTicketGatewayTest {
     }
 
 
+    @Test
+    void staleInboxClaimRollsBackTicketAndOutbox() {
+        UUID tenant = UUID.randomUUID();
+        EmailRoute route = new EmailRoute(TenantId.of(tenant), "general");
+        InboundEmail email = email("stale-claim", "Must not persist");
+        InboxClaim claim = seedClaim(route, email);
+        InboxClaim stale = new InboxClaim(claim.eventId(), UUID.randomUUID());
+        assertThrows(RuntimeException.class, () -> gateway.createFromEmail(
+                route, new Requester.Anonymous(email.from().value()), email, stale).toCompletableFuture().join());
+        assertFalse(inboxHandled(route, email));
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "SELECT count(*) FROM support_email_thread_reference WHERE tenant_id = ? AND normalized_message_id = 'stale-claim'")) {
+            statement.setObject(1, tenant);
+            try (ResultSet rows = statement.executeQuery()) { rows.next(); assertEquals(0, rows.getInt(1)); }
+        } catch (Exception failure) { throw new AssertionError(failure); }
+    }
+
+    private boolean inboxHandled(EmailRoute route, InboundEmail email) {
+        String normalized = email.messageId().trim();
+        if (normalized.startsWith("<") && normalized.endsWith(">")) normalized = normalized.substring(1, normalized.length() - 1).trim();
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "SELECT handled FROM platform_inbox WHERE event_id = ?")) {
+            statement.setString(1, route.tenantId().value() + ":" + normalized);
+            try (ResultSet rows = statement.executeQuery()) { return rows.next() && rows.getBoolean(1); }
+        } catch (Exception failure) { throw new AssertionError(failure); }
+    }
     private EmailProcessingResult create(EmailRoute route, Requester requester, InboundEmail email) {
         return gateway.createFromEmail(route, requester, email, seedClaim(route, email)).toCompletableFuture().join();
     }
