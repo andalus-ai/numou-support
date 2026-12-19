@@ -35,7 +35,7 @@ class SupportTicketBusinessEventTest {
     void rejectsInvalidEventIdentityAndSequence() {
         UUID aggregateId = UUID.randomUUID();
         assertThrows(IllegalArgumentException.class, () -> new SupportTicketBusinessEvent(
-                UUID.randomUUID(), Instant.now(), " ", 1,
+                UUID.randomUUID(), Instant.now(), "support.unknown", 1,
                 "SupportTicket", aggregateId, 1, Map.of()));
         assertThrows(IllegalArgumentException.class, () -> new SupportTicketBusinessEvent(
                 UUID.randomUUID(), Instant.now(), "support.ticket-created", 1,
