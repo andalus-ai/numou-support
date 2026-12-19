@@ -78,6 +78,25 @@ class JdbcEmailTicketGatewayTest {
         assertTrue(original.comments().isEmpty());
     }
 
+
+    @Test
+    void messageIdCollisionRollsBackPublicReplyAndOutboxMutation() {
+        UUID tenant = UUID.randomUUID();
+        EmailRoute route = new EmailRoute(TenantId.of(tenant), "general");
+        InboundEmail first = email("same-message-id", "Initial issue");
+        TicketId ticketId = gateway.createFromEmail(
+                route, new Requester.Anonymous(first.from().value()), first)
+                .toCompletableFuture().join().ticketId();
+
+        assertThrows(RuntimeException.class, () -> gateway.addPublicReply(
+                route, ticketId, email("same-message-id", "This reply must roll back"))
+                .toCompletableFuture().join());
+
+        var unchanged = tickets.findByTenantAndId(route.tenantId(), ticketId).await().indefinitely().orElseThrow();
+        assertTrue(unchanged.comments().isEmpty());
+        assertEquals(0, unchanged.getVersion());
+    }
+
     private static InboundEmail email(String messageId, String body) {
         return new InboundEmail(messageId, new EmailAddress("external@example.net"),
                 List.of(new EmailAddress("help@example.com")), List.of(),
