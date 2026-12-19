@@ -54,7 +54,7 @@ Never make domain depend on API, application, adapter, Quarkus, RESTEasy, Hibern
 - Keep external endpoints under an explicit version prefix.
 - Validate IDs and payloads at the transport boundary; return stable error semantics.
 - Do not expose persistence entities or aggregates from REST resources.
-- Version integration events and public schemas before external consumers depend on them.
+- Version integration events and public schemas before external consumers depend on them. Support's public ticket event wrapper must preserve event ID, tenant, aggregate identity/sequence, event type, schema version, and original payload. Do not fabricate actor/correlation/trace metadata that the persisted outbox does not contain.
 - Prefer additive contract evolution; document breaking-change migrations.
 
 ## Testing
@@ -67,7 +67,7 @@ Never make domain depend on API, application, adapter, Quarkus, RESTEasy, Hibern
 
 ## Implementation discipline
 - Reuse shared Money, identifiers, clocks, events, transactions, tenant, and security abstractions. Do not create Support-local duplicates.
-- Keep ports technology-neutral and adapters replaceable.
+- Keep ports technology-neutral and adapters replaceable. For outbox delivery, consume the shared Numou `EventPublisherPort` / `EventEnvelope` contract; never introduce a Support-only broker API. Keep the scheduled relay disabled by default and require a single host-selected real transport publisher plus an explicit event-type registry before enabling it.
 - Keep reactive operations non-blocking and cancellation-safe.
 - Include migration/backward-compatibility notes for persistence or event changes. Legacy outbox rows without sequence metadata require deterministic backfill and must not be described as having their original causal order recovered.
 - Update README and capability matrix when ownership or integration contracts change.
