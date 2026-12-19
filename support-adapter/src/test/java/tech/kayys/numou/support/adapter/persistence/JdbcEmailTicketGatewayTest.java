@@ -47,7 +47,7 @@ class JdbcEmailTicketGatewayTest {
         EmailRoute route = new EmailRoute(TenantId.of(tenant), "general");
         InboundEmail email = email("create-1", "Need assistance");
         EmailProcessingResult result = create(route, new Requester.Anonymous(email.from().value()), email)
-                .toCompletableFuture().join();
+                ;
 
         assertEquals(EmailProcessingResult.Outcome.TICKET_CREATED, result.outcome());
         assertTrue(tickets.findByTenantAndId(route.tenantId(), result.ticketId()).await().indefinitely().isPresent());
@@ -59,11 +59,11 @@ class JdbcEmailTicketGatewayTest {
         EmailRoute route = new EmailRoute(TenantId.of(tenant), "general");
         InboundEmail first = email("create-2", "Initial issue");
         TicketId ticketId = create(route, new Requester.Anonymous(first.from().value()), first)
-                .toCompletableFuture().join().ticketId();
+                .ticketId();
 
         InboundEmail reply = email("reply-2", "Additional details");
         EmailProcessingResult result = reply(route, ticketId, reply)
-                .toCompletableFuture().join();
+                ;
 
         assertEquals(EmailProcessingResult.Outcome.PUBLIC_REPLY_ADDED, result.outcome());
         var ticket = tickets.findByTenantAndId(route.tenantId(), ticketId).await().indefinitely().orElseThrow();
@@ -81,11 +81,11 @@ class JdbcEmailTicketGatewayTest {
         EmailRoute ownerRoute = new EmailRoute(TenantId.of(owner), "general");
         InboundEmail first = email("create-3", "Private issue");
         TicketId ticketId = create(ownerRoute, new Requester.Anonymous(first.from().value()), first)
-                .toCompletableFuture().join().ticketId();
+                .ticketId();
 
         EmailRoute otherRoute = new EmailRoute(TenantId.of(attacker), "general");
         assertThrows(RuntimeException.class, () -> reply(otherRoute, ticketId, email("reply-3", "Cross tenant attempt"))
-                .toCompletableFuture().join());
+                );
         var original = tickets.findByTenantAndId(ownerRoute.tenantId(), ticketId).await().indefinitely().orElseThrow();
         assertTrue(original.comments().isEmpty());
     }
