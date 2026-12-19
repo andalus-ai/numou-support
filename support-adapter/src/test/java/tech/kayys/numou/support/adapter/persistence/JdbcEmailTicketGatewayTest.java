@@ -3,6 +3,11 @@ package tech.kayys.numou.support.adapter.persistence;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import org.junit.jupiter.api.Test;
 import tech.kayys.numou.foundation.domain.tenant.TenantId;
 import tech.kayys.numou.support.application.email.EmailAddress;
@@ -24,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class JdbcEmailTicketGatewayTest {
     @Inject JdbcEmailTicketGateway gateway;
     @Inject JdbcTicketRepository tickets;
+    @Inject DataSource dataSource;
 
     @Test
     void createsTicketAndPersistsInboundMessageCorrelation() {
@@ -95,6 +101,20 @@ class JdbcEmailTicketGatewayTest {
         var unchanged = tickets.findByTenantAndId(route.tenantId(), ticketId).await().indefinitely().orElseThrow();
         assertTrue(unchanged.comments().isEmpty());
         assertEquals(0, unchanged.getVersion());
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement("""
+                     SELECT count(*) FROM support_outbox_event
+                     WHERE tenant_id = ? AND aggregate_id = ? AND event_type = 'support.ticket-comment-added'
+                     """)) {
+            statement.setObject(1, tenant);
+            statement.setObject(2, ticketId.value());
+            try (ResultSet rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(0, rows.getLong(1));
+            }
+        } catch (Exception failure) {
+            throw new AssertionError("Could not verify outbox rollback", failure);
+        }
     }
 
     private static InboundEmail email(String messageId, String body) {
