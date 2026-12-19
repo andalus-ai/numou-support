@@ -31,13 +31,19 @@ public record SupportTicketBusinessEvent(
     public SupportTicketBusinessEvent {
         Objects.requireNonNull(eventId, "eventId");
         Objects.requireNonNull(occurredAt, "occurredAt");
-        if (eventType == null || eventType.isBlank()) {
-            throw new IllegalArgumentException("eventType is required");
+        if (eventType == null || !java.util.Set.of(
+                "support.ticket-created",
+                "support.ticket-assigned",
+                "support.ticket-comment-added",
+                "support.ticket-status-changed").contains(eventType)) {
+            throw new IllegalArgumentException("Unsupported Support ticket event type");
         }
         if (schemaVersion < 1) {
             throw new IllegalArgumentException("schemaVersion must be positive");
         }
-        Objects.requireNonNull(aggregateType, "aggregateType");
+        if (!"SupportTicket".equals(aggregateType)) {
+            throw new IllegalArgumentException("aggregateType must be SupportTicket");
+        }
         Objects.requireNonNull(aggregateId, "aggregateId");
         if (aggregateSequence < 1) {
             throw new IllegalArgumentException("aggregateSequence must be positive");
