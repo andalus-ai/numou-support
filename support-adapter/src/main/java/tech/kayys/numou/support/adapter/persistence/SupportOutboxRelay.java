@@ -102,7 +102,8 @@ public class SupportOutboxRelay {
                 data.put((String) key, value);
             });
             payload = new SupportTicketBusinessEvent(
-                    claim.eventId(), claim.occurredAt(), claim.eventType(), claim.schemaVersion(), data);
+                    claim.eventId(), claim.occurredAt(), claim.eventType(), claim.schemaVersion(),
+                    claim.aggregateType(), claim.aggregateId(), claim.aggregateSequence(), data);
         } catch (Exception e) {
             return Uni.createFrom().failure(e);
         }
