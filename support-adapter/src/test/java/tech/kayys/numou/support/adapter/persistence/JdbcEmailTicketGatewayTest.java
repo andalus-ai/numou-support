@@ -14,6 +14,9 @@ import tech.kayys.numou.support.application.email.EmailAddress;
 import tech.kayys.numou.support.application.email.EmailProcessingResult;
 import tech.kayys.numou.support.application.email.EmailRoute;
 import tech.kayys.numou.support.application.email.InboundEmail;
+import tech.kayys.numou.support.application.email.InboxClaim;
+import org.junit.jupiter.api.BeforeEach;
+import java.sql.Statement;
 import tech.kayys.numou.support.domain.ticket.Requester;
 import tech.kayys.numou.support.domain.ticket.TicketId;
 
@@ -30,6 +33,13 @@ class JdbcEmailTicketGatewayTest {
     @Inject JdbcEmailTicketGateway gateway;
     @Inject JdbcTicketRepository tickets;
     @Inject DataSource dataSource;
+
+    @BeforeEach
+    void ensureSharedInboxTable() throws Exception {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE IF NOT EXISTS platform_inbox (entry_id UUID PRIMARY KEY, event_id TEXT NOT NULL UNIQUE, event_type TEXT NOT NULL, received_at TIMESTAMPTZ NOT NULL, handled BOOLEAN NOT NULL DEFAULT FALSE, processing_token UUID, locked_until TIMESTAMPTZ)");
+        }
+    }
 
     @Test
     void createsTicketAndPersistsInboundMessageCorrelation() {
@@ -54,7 +64,7 @@ class JdbcEmailTicketGatewayTest {
                 .toCompletableFuture().join().ticketId();
 
         InboundEmail reply = email("reply-2", "Additional details");
-        EmailProcessingResult result = gateway.addPublicReply(route, ticketId, reply)
+        EmailProcessingResult result = reply(route, ticketId, reply)
                 .toCompletableFuture().join();
 
         assertEquals(EmailProcessingResult.Outcome.PUBLIC_REPLY_ADDED, result.outcome());
@@ -117,6 +127,30 @@ class JdbcEmailTicketGatewayTest {
         }
     }
 
+    private EmailProcessingResult create(EmailRoute route, Requester requester, InboundEmail email) {
+        return gateway.createFromEmail(route, requester, email, seedClaim(route, email)).toCompletableFuture().join();
+    }
+
+    private EmailProcessingResult reply(EmailRoute route, TicketId ticketId, InboundEmail email) {
+        return gateway.addPublicReply(route, ticketId, email, seedClaim(route, email)).toCompletableFuture().join();
+    }
+
+    private InboxClaim seedClaim(EmailRoute route, InboundEmail email) {
+        String normalized = email.messageId().trim();
+        if (normalized.startsWith("<") && normalized.endsWith(">")) normalized = normalized.substring(1, normalized.length() - 1).trim();
+        String eventId = route.tenantId().value() + ":" + normalized;
+        UUID token = UUID.randomUUID();
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO platform_inbox (entry_id, event_id, event_type, received_at, handled, processing_token, locked_until) VALUES (?, ?, 'support.email-received', ?, false, ?, ?)")) {
+            statement.setObject(1, UUID.randomUUID());
+            statement.setString(2, eventId);
+            statement.setObject(3, java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC));
+            statement.setObject(4, token);
+            statement.setObject(5, java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).plusMinutes(5));
+            statement.executeUpdate();
+        } catch (Exception failure) { throw new AssertionError("Could not seed shared inbox claim", failure); }
+        return new InboxClaim(eventId, token);
+    }
     private static InboundEmail email(String messageId, String body) {
         return new InboundEmail(messageId, new EmailAddress("external@example.net"),
                 List.of(new EmailAddress("help@example.com")), List.of(),
