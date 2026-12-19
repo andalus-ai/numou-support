@@ -12,7 +12,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 | Comments and notes | Comment content, author reference, internal/customer visibility | Document/Asset for attachments later | Foundation exists |
 | Knowledge base | Support knowledge article and publication semantics | Search/indexing and Document storage via ports | Minimal model exists |
 | Portal API | Versioned ticket create/read contracts and safe DTOs | API gateway/runtime composition | Initial endpoints exist |
-| Email intake | Email-to-ticket orchestration and correlation contract | Messaging/email transport adapter | Application service/ports exist |
+| Email intake | Email-to-ticket orchestration and correlation contract | Messaging/email transport adapter + shared Reliability inbox | Application service/ports and contract tests exist; production adapter pending |
 | Notifications | Notification intent and channel-neutral request | Messaging/notification delivery | Application port exists |
 | Queue and routing | Support queue, routing rules, assignment eligibility | Workforce skills/availability; optional scheduling | Planned |
 | SLA and escalation | Response/resolution policies, business calendars, breach/escalation facts | Scheduling/calendar and notification delivery | Planned |
@@ -83,7 +83,10 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [ ] Prove broker redelivery, replay audit atomicity, and JTA rollback with integrated Quarkus/PostgreSQL tests.
 - [ ] Run relay integration tests against a real broker and verify consumer inbox idempotency, retry/DLQ handling, and aggregate ordering.
 - [x] Align future inbound Support consumers with the shared Numou transaction-bound inbox contract; no Support-local inbox is introduced.
-- [ ] Add inbound consumer implementation and tenant-scoped duplicate/replay tests when a concrete channel/event consumer is selected.
+- [x] Harden email-to-ticket application orchestration tests for create, thread reply, duplicate short-circuit, and normalized headers.
+- [x] Stop trusting caller-controlled `X-Numou-Support` headers; outbound-origin suppression now requires trusted channel provenance.
+- [ ] Implement production email adapter using the shared inbox with atomic ticket/inbox completion and provider acknowledgement after commit.
+- [ ] Add provider-backed integration tests for duplicate delivery, tenant isolation, atomic commit/rollback, and crash-after-commit redelivery.
 
 ### M2.1 — Quarkus 4 platform migration
 - [x] Set Quarkus platform BOM and Maven plugin baseline to 4.0.1.
@@ -100,6 +103,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 
 ### M4 — Channels, attachments, and knowledge
 - Harden email intake and notification orchestration with deduplication, retry, and provider isolation.
+- Implement a provider adapter that supplies verified origin metadata, authenticated tenant routing, and shared-inbox-backed idempotency.
 - Integrate Document/Asset for attachments and search for knowledge.
 - Add channel-neutral portal contracts and safe file authorization.
 
