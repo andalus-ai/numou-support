@@ -54,6 +54,27 @@ public class JdbcSupportEventPublisher implements EventPublisher {
     }
 
     private void append(List<DomainEvent> events) {
+        try (Connection connection = dataSource.getConnection()) {
+            append(connection, events);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Could not append support domain events to the outbox", e);
+        }
+    }
+
+    /**
+     * Appends events on the caller-owned transaction connection. This method
+     * deliberately does not acquire, commit, roll back, or close a connection.
+     */
+    void appendWithinTransaction(Connection connection, List<DomainEvent> events) throws SQLException {
+        Objects.requireNonNull(connection, "connection cannot be null");
+        if (connection.getAutoCommit()) {
+            throw new SQLException("Outbox append requires the caller's transaction connection");
+        }
+        if (events == null || events.isEmpty()) return;
+        append(connection, events);
+    }
+
+    private void append(Connection connection, List<DomainEvent> events) throws SQLException {
         String tenantSql = "SELECT tenant_id FROM support_ticket WHERE ticket_id = ?";
         String sequenceSql = """
                 INSERT INTO support_outbox_aggregate_sequence
@@ -70,43 +91,39 @@ public class JdbcSupportEventPublisher implements EventPublisher {
                 VALUES (?, ?, 'SupportTicket', ?, ?, ?, 1, CAST(? AS jsonb), ?)
                 ON CONFLICT (event_id) DO NOTHING
                 """;
-        try (Connection c = dataSource.getConnection()) {
-            for (DomainEvent event : events) {
-                TicketId ticketId = ticketId(event);
-                UUID tenantId;
-                try (PreparedStatement lookup = c.prepareStatement(tenantSql)) {
-                    lookup.setObject(1, ticketId.value());
-                    try (ResultSet rs = lookup.executeQuery()) {
-                        if (!rs.next()) throw new IllegalStateException(
-                                "Cannot append event for a ticket that is not persisted");
-                        tenantId = rs.getObject("tenant_id", UUID.class);
-                    }
-                }
-
-                long aggregateSequence;
-                try (PreparedStatement sequence = c.prepareStatement(sequenceSql)) {
-                    sequence.setObject(1, tenantId);
-                    sequence.setObject(2, ticketId.value());
-                    try (ResultSet rs = sequence.executeQuery()) {
-                        if (!rs.next()) throw new IllegalStateException(
-                                "Could not allocate Support ticket event sequence");
-                        aggregateSequence = rs.getLong("next_sequence");
-                    }
-                }
-
-                try (PreparedStatement insert = c.prepareStatement(insertSql)) {
-                    insert.setObject(1, event.eventId());
-                    insert.setObject(2, tenantId);
-                    insert.setObject(3, ticketId.value());
-                    insert.setLong(4, aggregateSequence);
-                    insert.setString(5, event.eventType());
-                    insert.setString(6, serialize(event));
-                    insert.setTimestamp(7, Timestamp.from(event.occurredAt()));
-                    insert.executeUpdate();
+        for (DomainEvent event : events) {
+            TicketId ticketId = ticketId(event);
+            UUID tenantId;
+            try (PreparedStatement lookup = connection.prepareStatement(tenantSql)) {
+                lookup.setObject(1, ticketId.value());
+                try (ResultSet rs = lookup.executeQuery()) {
+                    if (!rs.next()) throw new IllegalStateException(
+                            "Cannot append event for a ticket that is not persisted");
+                    tenantId = rs.getObject("tenant_id", UUID.class);
                 }
             }
-        } catch (SQLException e) {
-            throw new IllegalStateException("Could not append support domain events to the outbox", e);
+
+            long aggregateSequence;
+            try (PreparedStatement sequence = connection.prepareStatement(sequenceSql)) {
+                sequence.setObject(1, tenantId);
+                sequence.setObject(2, ticketId.value());
+                try (ResultSet rs = sequence.executeQuery()) {
+                    if (!rs.next()) throw new IllegalStateException(
+                            "Could not allocate Support ticket event sequence");
+                    aggregateSequence = rs.getLong("next_sequence");
+                }
+            }
+
+            try (PreparedStatement insert = connection.prepareStatement(insertSql)) {
+                insert.setObject(1, event.eventId());
+                insert.setObject(2, tenantId);
+                insert.setObject(3, ticketId.value());
+                insert.setLong(4, aggregateSequence);
+                insert.setString(5, event.eventType());
+                insert.setString(6, serialize(event));
+                insert.setTimestamp(7, Timestamp.from(event.occurredAt()));
+                insert.executeUpdate();
+            }
         }
     }
 

@@ -12,7 +12,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 | Comments and notes | Comment content, author reference, internal/customer visibility | Document/Asset for attachments later | Foundation exists |
 | Knowledge base | Support knowledge article and publication semantics | Search/indexing and Document storage via ports | Minimal model exists |
 | Portal API | Versioned ticket create/read contracts and safe DTOs | API gateway/runtime composition | Initial endpoints exist |
-| Email intake | Email-to-ticket orchestration and correlation contract | Messaging/email transport adapter | Application service/ports exist |
+| Email intake | Email-to-ticket orchestration and tenant-scoped thread correlation | Provider adapter + shared Reliability inbox | Transaction-bound Message-ID correlation lookup/record primitives added; provider and TicketGateway remain gated |
 | Notifications | Notification intent and channel-neutral request | Messaging/notification delivery | Application port exists |
 | Queue and routing | Support queue, routing rules, assignment eligibility | Workforce skills/availability; optional scheduling | Planned |
 | SLA and escalation | Response/resolution policies, business calendars, breach/escalation facts | Scheduling/calendar and notification delivery | Planned |
@@ -32,6 +32,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - **Workflow:** emit business facts and invoke explicit workflow ports. Do not embed orchestration in the Ticket aggregate.
 - **History / Audit:** emit immutable domain facts; shared audit storage and timeline query infrastructure remain shared capabilities.
 - **Tenancy:** tenant identity is mandatory for every aggregate and repository operation; Support does not provision tenants.
+- **Reliability / inbound events:** use Numou Core's shared `InboxStorePort` and, for JDBC consumers, `JdbcInboxCompletionPort`. Tenant-qualify event keys and commit inbox completion with the domain mutation on the same connection. See [Inbound Idempotency Contract](docs/INBOUND-IDEMPOTENCY.md); do not add a Support-local inbox.
 
 ## Non-goals
 - Reimplement CRM contact/profile/company data.
@@ -40,6 +41,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - Store document binaries in ticket records.
 - Embed a general-purpose workflow engine in Support.
 - Use tickets as a generic task/project/queue abstraction.
+- Create Support-specific copies of shared reliability inbox/idempotency infrastructure.
 
 ## Delivery sequence
 
@@ -66,7 +68,10 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [x] Implement PostgreSQL lease claim/ack/failure persistence with monotonic fencing and expired-exhausted lease dead-lettering.
 - [x] Add capped exponential full-jitter retry policy and unit tests.
 - [x] Add V3 append-only replay audit schema, tenant-scoped replay persistence, and PostgreSQL tests for tenant mismatch and audit immutability.
-- [ ] Implement scheduled relay against the shared Numou transport SPI.
+- [x] Integrate the shared Numou `EventPublisherPort` / `EventEnvelope` contract without introducing a Support-local broker abstraction.
+- [x] Add versioned `SupportTicketBusinessEvent` carrying persisted event ID, tenant, aggregate identity/sequence, type, schema version, and payload.
+- [x] Add a Quarkus-managed, non-overlapping, bounded relay worker with lease-fenced acknowledgement and capped-jitter retry; disabled by default.
+- [ ] Wire the host-selected production publisher, serializer, and event-type registry; verify broker acknowledgement in the integrated workspace.
 - [x] Add append-only replay audit storage and tenant-scoped atomic replay persistence.
 - [x] Add application replay use case deriving tenant/operator from verified actor and requiring explicit `support.outbox.replay` permission via Identity.
 - [x] Add PostgreSQL Testcontainers coverage for concurrent claimers, stale-worker fencing, last-attempt dead-lettering, and expired exhausted-lease recovery (execution pending).
@@ -76,7 +81,18 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [ ] Execute PostgreSQL tests for concurrent sequence allocation, ordered claims, retry/dead-letter blocking, replay unblocking, and historical migration backfill.
 - [ ] Expose an operator replay API only after the shared admin/API authorization conventions are confirmed.
 - [ ] Prove broker redelivery, replay audit atomicity, and JTA rollback with integrated Quarkus/PostgreSQL tests.
-- [ ] Add idempotent command/channel ingestion and consumer replay tests.
+- [ ] Run relay integration tests against a real broker and verify consumer inbox idempotency, retry/DLQ handling, and aggregate ordering.
+- [x] Align future inbound Support consumers with the shared Numou transaction-bound inbox contract; no Support-local inbox is introduced.
+- [x] Add an adapter-only JTA JDBC transaction scope that hands one caller-owned connection to all participating persistence operations.
+- [x] Add connection-aware ticket insert/update primitives and outbox append; keep JDBC connections out of application/domain APIs.
+- [x] Delegate inbox completion through the shared `JdbcInboxCompletionPort` SPI; host composition supplies the shared Reliability adapter.
+- [ ] Execute PostgreSQL integration tests proving ticket + outbox + shared inbox commit and rollback on one connection.
+- [x] Add tenant-scoped email Message-ID correlation storage with transaction-bound lookup/record primitives and cross-tenant isolation tests (execution pending).
+- [ ] Implement the transaction-bound email ticket/reply gateway before wiring a production provider.
+- [x] Harden email-to-ticket application orchestration tests for create, thread reply, duplicate short-circuit, and normalized headers.
+- [x] Stop trusting caller-controlled `X-Numou-Support` headers; outbound-origin suppression now requires trusted channel provenance.
+- [ ] Implement production email adapter using the shared inbox with atomic ticket/inbox completion and provider acknowledgement after commit.
+- [ ] Add provider-backed integration tests for duplicate delivery, tenant isolation, atomic commit/rollback, and crash-after-commit redelivery.
 
 ### M2.1 — Quarkus 4 platform migration
 - [x] Set Quarkus platform BOM and Maven plugin baseline to 4.0.1.
@@ -93,6 +109,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 
 ### M4 — Channels, attachments, and knowledge
 - Harden email intake and notification orchestration with deduplication, retry, and provider isolation.
+- Implement a provider adapter that supplies verified origin metadata, authenticated tenant routing, and shared-inbox-backed idempotency.
 - Integrate Document/Asset for attachments and search for knowledge.
 - Add channel-neutral portal contracts and safe file authorization.
 

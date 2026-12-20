@@ -5,6 +5,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+/**
+ * Normalized inbound message plus provenance supplied by the trusted channel adapter.
+ *
+ * @param supportOriginated true only when authenticated provider/runtime metadata proves
+ *                          that Support itself emitted this message; never derive it from
+ *                          a caller-controlled header
+ */
 public record InboundEmail(
         String messageId,
         EmailAddress from,
@@ -13,7 +20,8 @@ public record InboundEmail(
         String subject,
         String textBody,
         Instant receivedAt,
-        Map<String, String> headers
+        Map<String, String> headers,
+        boolean supportOriginated
 ) {
     public InboundEmail {
         if (messageId == null || messageId.isBlank()) {
@@ -41,7 +49,17 @@ public record InboundEmail(
                         entry -> entry.getKey().toLowerCase(Locale.ROOT), Map.Entry::getValue));
     }
 
+    /**
+     * Compatibility constructor for channel adapters that have not yet supplied
+     * authenticated origin metadata. Such messages are treated as external.
+     */
+    public InboundEmail(String messageId, EmailAddress from, List<EmailAddress> to,
+                        List<EmailAddress> cc, String subject, String textBody,
+                        Instant receivedAt, Map<String, String> headers) {
+        this(messageId, from, to, cc, subject, textBody, receivedAt, headers, false);
+    }
+
     public boolean isSupportOutboundMessage() {
-        return "true".equalsIgnoreCase(headers.get("x-numou-support"));
+        return supportOriginated;
     }
 }
