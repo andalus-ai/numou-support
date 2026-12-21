@@ -1,4 +1,4 @@
-# Email intake implementation gate (M2.8)
+# Email intake implementation gate (M2.11)
 
 ## Shared inbox transaction semantics
 
@@ -10,7 +10,7 @@ The shared Numou Core contract deliberately separates inbox arrival/claim from d
 
 A lease token remains valid after its timestamp expires unless a competing claimant has replaced it. The completion adapter fences by the current token; a false result must abort the Support transaction.
 
-## M2.8 implementation
+## M2.8–M2.11 implementation
 
 The Support adapter now has reusable transaction-bound primitives:
 
@@ -32,13 +32,19 @@ The connection-taking methods are adapter-internal implementation primitives. Do
 
 The success case expects all three effects to commit. The rollback case throws after inbox completion and expects the ticket, outbox row, aggregate sequence, and inbox handled-state update all to roll back. The test is added but has not yet been executed in this environment.
 
+## M2.11 implementation
+
+- SharedInboxEmailIdempotency uses Core InboxStorePort after verified route resolution and derives a tenant-qualified key from the route tenant plus normalized provider Message-ID.
+- EmailToTicketService passes the claim token to the claim-aware TicketGateway methods.
+- JdbcEmailTicketGateway completes the claim through Core JdbcInboxCompletionPort on the same connection as ticket/comment, thread-reference, outbox, and aggregate-sequence persistence.
+- Completed duplicates short-circuit; live claim contention is retryable; false/stale completion aborts the transaction; failed processing releases only its own claim.
+- The shared Reliability ports are optional at host composition but the email path fails closed if they are absent.
+
 ## Remaining work before provider intake
 
-1. Add transaction-bound, tenant-scoped thread lookup on the same connection.
-2. Implement the email TicketGateway create/reply paths using the connection-aware repository and outbox primitives; ensure public replies can never create internal notes.
-3. Add the shared inbox arrival/claim orchestration and ensure duplicate completed deliveries short-circuit.
-4. Add authenticated provider webhook handling, signature/replay validation, stable Message-ID normalization, trusted outbound provenance, and provider acknowledgement only after commit.
-5. Execute the Java 21 / Quarkus 4 PostgreSQL tests, including duplicate delivery, cross-tenant identical Message-ID isolation, stale claim-token fencing, rollback, and crash-after-commit redelivery.
+1. Execute the Java 21 / Quarkus 4 PostgreSQL tests, including shared inbox completion, duplicate delivery, cross-tenant identical Message-ID isolation, stale claim-token fencing, rollback, and crash-after-commit redelivery.
+2. Add authenticated provider webhook handling, signature/replay validation, trusted outbound provenance, MIME/attachment parsing, and provider acknowledgement only after commit.
+3. Define queue assignment persistence and verified explicit ticket-token behavior before exposing those features.
 
 Production provider intake remains disabled until those steps and provider-backed tests pass.
 
@@ -50,4 +56,4 @@ Production provider intake remains disabled until those steps and provider-backe
 
 ## Validation status
 
-The PostgreSQL integration test is added but not executed. No Maven build, Testcontainers run, or CI verification is claimed. The PR remains a draft until the integrated workspace confirms dependency alignment and the transaction tests pass.
+The PostgreSQL integration tests are added but not executed. No Maven build, Testcontainers run, or CI verification is claimed. M2.11 remains a draft until the integrated workspace confirms shared Reliability composition and the transaction tests pass.
