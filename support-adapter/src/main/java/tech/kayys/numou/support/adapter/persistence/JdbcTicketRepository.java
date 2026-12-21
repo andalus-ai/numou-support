@@ -121,17 +121,34 @@ public class JdbcTicketRepository implements TicketRepository {
         Objects.requireNonNull(tenantId, "tenantId cannot be null");
         Objects.requireNonNull(ticketId, "ticketId cannot be null");
         return blocking(() -> {
-            String sql = "SELECT * FROM support_ticket WHERE tenant_id = ? AND ticket_id = ?";
-            try (Connection c = dataSource.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
-                ps.setObject(1, tenantId.value());
-                ps.setObject(2, ticketId.value());
-                try (ResultSet rs = ps.executeQuery()) {
-                    return rs.next() ? Optional.of(readTicket(c, rs)) : Optional.empty();
-                }
+            try (Connection c = dataSource.getConnection()) {
+                return findByTenantAndId(c, tenantId, ticketId);
             } catch (SQLException e) {
                 throw persistenceFailure("load ticket", e);
             }
         });
+    }
+
+    /**
+     * Loads a ticket on the caller-owned transaction connection. The tenant
+     * predicate is mandatory; absence is indistinguishable from cross-tenant access.
+     */
+    Optional<Ticket> findByTenantAndId(Connection connection, TenantId tenantId, TicketId ticketId)
+            throws SQLException {
+        Objects.requireNonNull(connection, "connection cannot be null");
+        Objects.requireNonNull(tenantId, "tenantId cannot be null");
+        Objects.requireNonNull(ticketId, "ticketId cannot be null");
+        if (connection.getAutoCommit()) {
+            throw new SQLException("Ticket lookup requires the caller's transaction connection");
+        }
+        String sql = "SELECT * FROM support_ticket WHERE tenant_id = ? AND ticket_id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, tenantId.value());
+            statement.setObject(2, ticketId.value());
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next() ? Optional.of(readTicket(connection, rows)) : Optional.empty();
+            }
+        }
     }
 
     @Override
@@ -203,7 +220,7 @@ public class JdbcTicketRepository implements TicketRepository {
 
     private List<TicketComment> readComments(Connection c, UUID tenantId, UUID ticketId) throws SQLException {
         String sql = """
-                SELECT comment_id, author_id, body, internal, created_at
+                SELECT comment_id, author_id, external_author, body, internal, created_at
                 FROM support_ticket_comment
                 WHERE tenant_id = ? AND ticket_id = ?
                 ORDER BY created_at, comment_id
@@ -213,12 +230,16 @@ public class JdbcTicketRepository implements TicketRepository {
             ps.setObject(1, tenantId);
             ps.setObject(2, ticketId);
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) comments.add(new TicketComment(
-                        rs.getObject("comment_id", UUID.class),
-                        UserId.of(rs.getObject("author_id", UUID.class)),
-                        rs.getString("body"),
-                        rs.getBoolean("internal"),
-                        rs.getTimestamp("created_at").toInstant()));
+                while (rs.next()) {
+                    UUID authorId = rs.getObject("author_id", UUID.class);
+                    comments.add(new TicketComment(
+                            rs.getObject("comment_id", UUID.class),
+                            authorId == null ? null : UserId.of(authorId),
+                            rs.getString("external_author"),
+                            rs.getString("body"),
+                            rs.getBoolean("internal"),
+                            rs.getTimestamp("created_at").toInstant()));
+                }
             }
         }
         return List.copyOf(comments);
@@ -227,8 +248,8 @@ public class JdbcTicketRepository implements TicketRepository {
     private void insertMissingComments(Connection c, Ticket ticket) throws SQLException {
         String sql = """
                 INSERT INTO support_ticket_comment
-                    (comment_id, tenant_id, ticket_id, author_id, body, internal, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                    (comment_id, tenant_id, ticket_id, author_id, external_author, body, internal, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (comment_id) DO NOTHING
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
@@ -236,10 +257,12 @@ public class JdbcTicketRepository implements TicketRepository {
                 ps.setObject(1, comment.commentId());
                 ps.setObject(2, ticket.tenantId().value());
                 ps.setObject(3, ticket.id().value());
-                ps.setObject(4, comment.authorId().value());
-                ps.setString(5, comment.body());
-                ps.setBoolean(6, comment.internal());
-                ps.setTimestamp(7, Timestamp.from(comment.createdAt()));
+                if (comment.authorId() == null) ps.setNull(4, Types.OTHER);
+                else ps.setObject(4, comment.authorId().value());
+                ps.setString(5, comment.externalAuthor());
+                ps.setString(6, comment.body());
+                ps.setBoolean(7, comment.internal());
+                ps.setTimestamp(8, Timestamp.from(comment.createdAt()));
                 ps.addBatch();
             }
             ps.executeBatch();

@@ -12,7 +12,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 | Comments and notes | Comment content, author reference, internal/customer visibility | Document/Asset for attachments later | Foundation exists |
 | Knowledge base | Support knowledge article and publication semantics | Search/indexing and Document storage via ports | Minimal model exists |
 | Portal API | Versioned ticket create/read contracts and safe DTOs | API gateway/runtime composition | Initial endpoints exist |
-| Email intake | Email-to-ticket orchestration and tenant-scoped thread correlation | Provider adapter + shared Reliability inbox | Transaction-bound Message-ID correlation lookup/record primitives added; provider and TicketGateway remain gated |
+| Email intake | Email-to-ticket orchestration, tenant-scoped thread correlation, and external reply attribution | Provider adapter + shared Reliability inbox | Shared-inbox claim coordinator and claim-aware JDBC TicketGateway complete inbox state atomically with ticket/thread/outbox writes; provider adapter and provider-backed verification remain gated |
 | Notifications | Notification intent and channel-neutral request | Messaging/notification delivery | Application port exists |
 | Queue and routing | Support queue, routing rules, assignment eligibility | Workforce skills/availability; optional scheduling | Planned |
 | SLA and escalation | Response/resolution policies, business calendars, breach/escalation facts | Scheduling/calendar and notification delivery | Planned |
@@ -88,9 +88,13 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 - [x] Delegate inbox completion through the shared `JdbcInboxCompletionPort` SPI; host composition supplies the shared Reliability adapter.
 - [ ] Execute PostgreSQL integration tests proving ticket + outbox + shared inbox commit and rollback on one connection.
 - [x] Add tenant-scoped email Message-ID correlation storage with transaction-bound lookup/record primitives and cross-tenant isolation tests (execution pending).
-- [ ] Implement the transaction-bound email ticket/reply gateway before wiring a production provider.
+- [x] Implement transaction-bound JDBC email ticket creation and public reply gateway with Message-ID/outbox writes on the same connection (integration tests added; execution pending).
+- [x] Model external comment authors separately from Identity `UserId`; preserve legacy internal comment constructor and migrate nullable author storage safely.
 - [x] Harden email-to-ticket application orchestration tests for create, thread reply, duplicate short-circuit, and normalized headers.
 - [x] Stop trusting caller-controlled `X-Numou-Support` headers; outbound-origin suppression now requires trusted channel provenance.
+- [x] Integrate shared InboxStorePort arrival/claim with tenant-qualified provider Message-ID identity and pass the fencing token through application orchestration.
+- [x] Complete shared JdbcInboxCompletionPort on the same JDBC connection as ticket/comment, thread-reference, outbox, and aggregate-sequence writes; fail/rollback on stale or missing claim.
+- [ ] Execute the new shared-inbox email gateway integration tests against the integrated Quarkus 4 / PostgreSQL runtime.
 - [ ] Implement production email adapter using the shared inbox with atomic ticket/inbox completion and provider acknowledgement after commit.
 - [ ] Add provider-backed integration tests for duplicate delivery, tenant isolation, atomic commit/rollback, and crash-after-commit redelivery.
 
