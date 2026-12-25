@@ -129,3 +129,5 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 
 ## Milestone exit criteria
 Every milestone includes implementation, tests, migration/compatibility notes where relevant, API/event contract updates, and CI evidence. A capability is not complete merely because its interface or DTO exists.
+
+- [x] Add provider-neutral email webhook application contracts and versioned HTTP endpoint with authentication-before-decoding, body-size guard, and retryable busy response; endpoint remains disabled by default and provider implementation is not yet composed.
