@@ -44,8 +44,10 @@ class InboundEmailWebhookServiceTest {
         InboundEmailWebhookService service = new InboundEmailWebhookService(
                 authenticator, decoder, emailWorkflow(), Clock.fixed(NOW, ZoneOffset.UTC));
 
-        assertThatThrownBy(() -> service.accept("test-provider", Map.of(), "application/json", requestBody))
-                .isInstanceOf(UnsupportedOperationException.class);
+        EmailProcessingResult result = service.accept("test-provider", Map.of(), "application/json", requestBody)
+                .toCompletableFuture().join();
+        assertThat(result.outcome()).isEqualTo(EmailProcessingResult.Outcome.TICKET_CREATED);
+        assertThat(sequence).hasValue(2);
         assertThat(requestBody[0]).isEqualTo((byte) '{');
     }
 
