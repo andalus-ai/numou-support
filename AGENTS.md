@@ -79,3 +79,5 @@ Never make domain depend on API, application, adapter, Quarkus, RESTEasy, Hibern
 - Keep reactive operations non-blocking and cancellation-safe.
 - Include migration/backward-compatibility notes for persistence or event changes. Legacy outbox rows without sequence metadata require deterministic backfill and must not be described as having their original causal order recovered.
 - Update README and capability matrix when ownership or integration contracts change.
+
+- Inbound email HTTP boundary is provider-neutral and host-composed: authenticate exact raw request bytes before provider decoding, enforce the configured request-size limit, and acknowledge only after the shared-inbox/ticket transaction completes. Keep `numou.support.email.webhook.enabled=false` by default; do not enable it until a concrete provider authenticator, decoder, secret lifecycle, and provider-backed tests are wired. See `docs/EMAIL-WEBHOOK-HTTP-BOUNDARY.md`.
