@@ -57,3 +57,14 @@ Production provider intake remains disabled until those steps and provider-backe
 ## Validation status
 
 The PostgreSQL integration tests are added but not executed. No Maven build, Testcontainers run, or CI verification is claimed. M2.11 remains a draft until the integrated workspace confirms shared Reliability composition and the transaction tests pass.
+
+
+## M2.13 provider-neutral HTTP boundary
+
+The API module now exposes `POST /api/v1/support/email/webhooks/{providerId}`. It is deliberately provider-neutral and disabled by default. The host must compose exactly one `InboundEmailWebhookService` with a provider-specific authenticator, decoder, routing, shared inbox, and ticket gateway before enabling it.
+
+The application boundary rejects empty/oversized bodies before authentication, snapshots headers and body bytes, authenticates the exact raw bytes before decoding, then delegates to the existing email workflow. The REST endpoint returns 202 only after that workflow completes; live inbox-claim contention returns 503 with `Retry-After`, invalid signatures return 401, and invalid authenticated payloads return 400. Other processing failures remain server errors so providers can retry.
+
+The HTTP runtime has a 2 MiB request-body ceiling by default. Hosts may override this deliberately after reviewing gateway and parser limits. MIME parsing, attachment storage/scanning, provider-specific canonicalization, secret rotation, and provider acknowledgement interoperability remain out of scope until a provider is selected. Do not infer that the generic endpoint is production-ready merely because it is routable.
+
+The new application tests cover authentication-before-decoding, defensive raw-body copies, oversized-body rejection, and no decoding after authentication failure. They have been added but not executed.
