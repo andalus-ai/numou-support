@@ -52,6 +52,26 @@ class InboundEmailWebhookServiceTest {
     }
 
     @Test
+    void rejectsInvalidProviderSelectorAndEmptyBodyBeforeAuthentication() {
+        AtomicInteger calls = new AtomicInteger();
+        InboundEmailWebhookService service = new InboundEmailWebhookService(
+                (provider, headers, body, receivedAt) -> {
+                    calls.incrementAndGet();
+                    return new AuthenticatedEmailWebhook(provider, NOW);
+                },
+                (contentType, body, provenance) -> {
+                    calls.incrementAndGet();
+                    return new DecodedInboundEmail(validEmail(), List.of(), null);
+                }, emailWorkflow(), Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThatThrownBy(() -> service.accept("../provider", Map.of(), "application/json", new byte[]{1}))
+                .isInstanceOf(InvalidEmailWebhookException.class);
+        assertThatThrownBy(() -> service.accept("valid-provider", Map.of(), "application/json", new byte[0]))
+                .isInstanceOf(InvalidEmailPayloadException.class);
+        assertThat(calls).hasValue(0);
+    }
+
+    @Test
     void rejectsOversizedPayloadBeforeAuthenticationOrDecoding() {
         AtomicInteger calls = new AtomicInteger();
         InboundEmailWebhookService service = new InboundEmailWebhookService(
