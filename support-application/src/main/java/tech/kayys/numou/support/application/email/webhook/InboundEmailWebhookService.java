@@ -45,12 +45,13 @@ public final class InboundEmailWebhookService {
                                                           Map<String, List<String>> headers,
                                                           String contentType,
                                                           byte[] rawBody) {
-        Objects.requireNonNull(rawBody, "rawBody cannot be null");
-        if (rawBody.length == 0) throw new InvalidEmailPayloadException("Webhook body cannot be empty");
+        if (rawBody == null || rawBody.length == 0) {
+            throw new InvalidEmailPayloadException("Webhook body cannot be empty");
+        }
         if (rawBody.length > maximumBodyBytes) {
             throw new InvalidEmailPayloadException("Webhook body exceeds the configured size limit");
         }
-        if (providerId == null || providerId.isBlank()) {
+        if (providerId == null || !providerId.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")) {
             throw new InvalidEmailWebhookException("Unknown email webhook provider");
         }
         if (contentType == null || contentType.isBlank()) {
