@@ -10,31 +10,28 @@ import java.util.Objects;
 import java.util.concurrent.CompletionStage;
 
 /**
- * Provider-neutral orchestration. It authenticates exact raw bytes before parsing,
- * then delegates to the tenant-routing and shared-inbox email workflow.
+ * Provider-neutral orchestration. It resolves an explicit configured provider,
+ * authenticates exact raw bytes before parsing, then delegates to the tenant-routing
+ * and shared-inbox email workflow.
  */
 public final class InboundEmailWebhookService {
     public static final int DEFAULT_MAXIMUM_BODY_BYTES = 2 * 1024 * 1024;
 
-    private final EmailWebhookAuthenticator authenticator;
-    private final ProviderEmailDecoder decoder;
+    private final EmailWebhookProviderRegistry providers;
     private final EmailToTicketService emailToTicket;
     private final Clock clock;
     private final int maximumBodyBytes;
 
-    public InboundEmailWebhookService(EmailWebhookAuthenticator authenticator,
-                                      ProviderEmailDecoder decoder,
+    public InboundEmailWebhookService(EmailWebhookProviderRegistry providers,
                                       EmailToTicketService emailToTicket,
                                       Clock clock) {
-        this(authenticator, decoder, emailToTicket, clock, DEFAULT_MAXIMUM_BODY_BYTES);
+        this(providers, emailToTicket, clock, DEFAULT_MAXIMUM_BODY_BYTES);
     }
 
-    public InboundEmailWebhookService(EmailWebhookAuthenticator authenticator,
-                                      ProviderEmailDecoder decoder,
+    public InboundEmailWebhookService(EmailWebhookProviderRegistry providers,
                                       EmailToTicketService emailToTicket,
                                       Clock clock, int maximumBodyBytes) {
-        this.authenticator = Objects.requireNonNull(authenticator, "authenticator cannot be null");
-        this.decoder = Objects.requireNonNull(decoder, "decoder cannot be null");
+        this.providers = Objects.requireNonNull(providers, "providers cannot be null");
         this.emailToTicket = Objects.requireNonNull(emailToTicket, "emailToTicket cannot be null");
         this.clock = Objects.requireNonNull(clock, "clock cannot be null");
         if (maximumBodyBytes < 1) throw new IllegalArgumentException("maximumBodyBytes must be positive");
@@ -58,13 +55,14 @@ public final class InboundEmailWebhookService {
             throw new InvalidEmailPayloadException("Content-Type is required");
         }
 
+        EmailWebhookProvider provider = providers.require(providerId);
         byte[] immutableBody = rawBody.clone();
         Map<String, List<String>> immutableHeaders = headers == null ? Map.of() : headers.entrySet().stream()
                 .collect(java.util.stream.Collectors.toUnmodifiableMap(
                         Map.Entry::getKey, entry -> List.copyOf(entry.getValue())));
-        AuthenticatedEmailWebhook provenance = authenticator.authenticate(
-                providerId, immutableHeaders, immutableBody.clone(), clock.instant());
-        DecodedInboundEmail decoded = decoder.decode(contentType, immutableBody.clone(), provenance);
+        AuthenticatedEmailWebhook provenance = provider.authenticator().authenticate(
+                provider.providerId(), immutableHeaders, immutableBody.clone(), clock.instant());
+        DecodedInboundEmail decoded = provider.decoder().decode(contentType, immutableBody.clone(), provenance);
         return emailToTicket.process(decoded.email(), decoded.references(), decoded.explicitTicketToken());
     }
 }
