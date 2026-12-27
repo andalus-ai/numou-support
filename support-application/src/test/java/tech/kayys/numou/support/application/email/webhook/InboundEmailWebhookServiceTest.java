@@ -28,21 +28,22 @@ class InboundEmailWebhookServiceTest {
     void authenticatesBeforeDecodingAndPassesOnlyDefensiveBodyCopies() {
         AtomicInteger sequence = new AtomicInteger();
         byte[] requestBody = "{authenticated}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        EmailWebhookAuthenticator authenticator = (provider, headers, body, receivedAt) -> {
-            assertThat(sequence.incrementAndGet()).isEqualTo(1);
-            assertThat(body).isEqualTo(requestBody);
-            assertThat(receivedAt).isEqualTo(NOW);
-            body[0] = 'X';
-            return new AuthenticatedEmailWebhook(provider, NOW);
-        };
-        ProviderEmailDecoder decoder = (contentType, body, provenance) -> {
-            assertThat(sequence.incrementAndGet()).isEqualTo(2);
-            assertThat(body).isEqualTo(requestBody);
-            assertThat(provenance.providerId()).isEqualTo("test-provider");
-            return new DecodedInboundEmail(validEmail(), List.of(), null);
-        };
-        InboundEmailWebhookService service = new InboundEmailWebhookService(
-                authenticator, decoder, emailWorkflow(), Clock.fixed(NOW, ZoneOffset.UTC));
+        EmailWebhookProvider provider = new EmailWebhookProvider("test-provider",
+                (id, headers, body, receivedAt) -> {
+                    assertThat(sequence.incrementAndGet()).isEqualTo(1);
+                    assertThat(id).isEqualTo("test-provider");
+                    assertThat(body).isEqualTo(requestBody);
+                    assertThat(receivedAt).isEqualTo(NOW);
+                    body[0] = 'X';
+                    return new AuthenticatedEmailWebhook(id, NOW);
+                },
+                (contentType, body, provenance) -> {
+                    assertThat(sequence.incrementAndGet()).isEqualTo(2);
+                    assertThat(body).isEqualTo(requestBody);
+                    assertThat(provenance.providerId()).isEqualTo("test-provider");
+                    return new DecodedInboundEmail(validEmail(), List.of(), null);
+                });
+        InboundEmailWebhookService service = service(provider, DEFAULT_BODY_LIMIT);
 
         EmailProcessingResult result = service.accept("test-provider", Map.of(), "application/json", requestBody)
                 .toCompletableFuture().join();
@@ -52,17 +53,67 @@ class InboundEmailWebhookServiceTest {
     }
 
     @Test
+    void selectsOnlyTheRegisteredProviderPairAndRejectsUnknownProvider() {
+        AtomicInteger providerACalls = new AtomicInteger();
+        AtomicInteger providerBCalls = new AtomicInteger();
+        EmailWebhookProvider providerA = new EmailWebhookProvider("provider-a",
+                (id, headers, body, receivedAt) -> {
+                    providerACalls.incrementAndGet();
+                    throw new AssertionError("provider A must not authenticate provider B traffic");
+                },
+                (contentType, body, provenance) -> {
+                    throw new AssertionError("provider A decoder must not handle provider B traffic");
+                });
+        EmailWebhookProvider providerB = new EmailWebhookProvider("provider-b",
+                (id, headers, body, receivedAt) -> {
+                    providerBCalls.incrementAndGet();
+                    assertThat(id).isEqualTo("provider-b");
+                    return new AuthenticatedEmailWebhook(id, NOW);
+                },
+                (contentType, body, provenance) -> {
+                    providerBCalls.incrementAndGet();
+                    assertThat(provenance.providerId()).isEqualTo("provider-b");
+                    return new DecodedInboundEmail(validEmail(), List.of(), null);
+                });
+        InboundEmailWebhookService service = new InboundEmailWebhookService(
+                new EmailWebhookProviderRegistry(List.of(providerA, providerB)),
+                emailWorkflow(), Clock.fixed(NOW, ZoneOffset.UTC));
+
+        service.accept("provider-b", Map.of(), "application/json", new byte[]{1})
+                .toCompletableFuture().join();
+
+        assertThat(providerACalls).hasValue(0);
+        assertThat(providerBCalls).hasValue(2);
+        assertThatThrownBy(() -> service.accept("unregistered", Map.of(), "application/json", new byte[]{1}))
+                .isInstanceOf(InvalidEmailWebhookException.class);
+        assertThat(providerACalls).hasValue(0);
+        assertThat(providerBCalls).hasValue(2);
+    }
+
+    @Test
+    void rejectsEmptyOrDuplicateProviderRegistrations() {
+        assertThatThrownBy(() -> new EmailWebhookProviderRegistry(List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        EmailWebhookProvider provider = provider("same-id");
+        assertThatThrownBy(() -> new EmailWebhookProviderRegistry(List.of(provider, provider("same-id"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> provider("../unsafe"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void rejectsInvalidProviderSelectorAndEmptyBodyBeforeAuthentication() {
         AtomicInteger calls = new AtomicInteger();
-        InboundEmailWebhookService service = new InboundEmailWebhookService(
-                (provider, headers, body, receivedAt) -> {
+        EmailWebhookProvider provider = new EmailWebhookProvider("valid-provider",
+                (id, headers, body, receivedAt) -> {
                     calls.incrementAndGet();
-                    return new AuthenticatedEmailWebhook(provider, NOW);
+                    return new AuthenticatedEmailWebhook(id, NOW);
                 },
                 (contentType, body, provenance) -> {
                     calls.incrementAndGet();
                     return new DecodedInboundEmail(validEmail(), List.of(), null);
-                }, emailWorkflow(), Clock.fixed(NOW, ZoneOffset.UTC));
+                });
+        InboundEmailWebhookService service = service(provider, DEFAULT_BODY_LIMIT);
 
         assertThatThrownBy(() -> service.accept("../provider", Map.of(), "application/json", new byte[]{1}))
                 .isInstanceOf(InvalidEmailWebhookException.class);
@@ -74,15 +125,16 @@ class InboundEmailWebhookServiceTest {
     @Test
     void rejectsOversizedPayloadBeforeAuthenticationOrDecoding() {
         AtomicInteger calls = new AtomicInteger();
-        InboundEmailWebhookService service = new InboundEmailWebhookService(
-                (provider, headers, body, receivedAt) -> {
+        EmailWebhookProvider provider = new EmailWebhookProvider("test-provider",
+                (id, headers, body, receivedAt) -> {
                     calls.incrementAndGet();
-                    return new AuthenticatedEmailWebhook(provider, NOW);
+                    return new AuthenticatedEmailWebhook(id, NOW);
                 },
                 (contentType, body, provenance) -> {
                     calls.incrementAndGet();
                     return new DecodedInboundEmail(validEmail(), List.of(), null);
-                }, emailWorkflow(), Clock.fixed(NOW, ZoneOffset.UTC), 4);
+                });
+        InboundEmailWebhookService service = service(provider, 4);
 
         assertThatThrownBy(() -> service.accept("test-provider", Map.of(), "application/json",
                 new byte[5])).isInstanceOf(InvalidEmailPayloadException.class);
@@ -92,19 +144,33 @@ class InboundEmailWebhookServiceTest {
     @Test
     void doesNotDecodeWhenAuthenticationFails() {
         AtomicInteger decodeCalls = new AtomicInteger();
-        InboundEmailWebhookService service = new InboundEmailWebhookService(
-                (provider, headers, body, receivedAt) -> {
+        EmailWebhookProvider provider = new EmailWebhookProvider("test-provider",
+                (id, headers, body, receivedAt) -> {
                     throw new InvalidEmailWebhookException("invalid signature");
                 },
                 (contentType, body, provenance) -> {
                     decodeCalls.incrementAndGet();
                     return new DecodedInboundEmail(validEmail(), List.of(), null);
-                }, emailWorkflow(), Clock.fixed(NOW, ZoneOffset.UTC));
+                });
+        InboundEmailWebhookService service = service(provider, DEFAULT_BODY_LIMIT);
 
         assertThatThrownBy(() -> service.accept("test-provider", Map.of(), "application/json",
                 new byte[]{1}).toCompletableFuture().join())
                 .hasRootCauseInstanceOf(InvalidEmailWebhookException.class);
         assertThat(decodeCalls).hasValue(0);
+    }
+
+    private static final int DEFAULT_BODY_LIMIT = InboundEmailWebhookService.DEFAULT_MAXIMUM_BODY_BYTES;
+
+    private static InboundEmailWebhookService service(EmailWebhookProvider provider, int maximumBodyBytes) {
+        return new InboundEmailWebhookService(new EmailWebhookProviderRegistry(List.of(provider)),
+                emailWorkflow(), Clock.fixed(NOW, ZoneOffset.UTC), maximumBodyBytes);
+    }
+
+    private static EmailWebhookProvider provider(String id) {
+        return new EmailWebhookProvider(id,
+                (providerId, headers, body, receivedAt) -> new AuthenticatedEmailWebhook(providerId, NOW),
+                (contentType, body, provenance) -> new DecodedInboundEmail(validEmail(), List.of(), null));
     }
 
     private static InboundEmail validEmail() {
