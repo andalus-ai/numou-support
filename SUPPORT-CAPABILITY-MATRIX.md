@@ -12,7 +12,7 @@ This is the ownership and decomposition contract for `numou-support`. Support is
 | Comments and notes | Comment content, author reference, internal/customer visibility | Document/Asset for attachments later | Foundation exists |
 | Knowledge base | Support knowledge article and publication semantics | Search/indexing and Document storage via ports | Minimal model exists |
 | Portal API | Versioned ticket create/read contracts and safe DTOs | API gateway/runtime composition | Initial endpoints exist |
-| Email intake | Email-to-ticket orchestration, tenant-scoped thread correlation, and external reply attribution | Provider adapter + shared Reliability inbox | Shared-inbox claim coordinator and claim-aware JDBC TicketGateway complete inbox state atomically with ticket/thread/outbox writes; provider adapter and provider-backed verification remain gated |
+| Email intake | Email-to-ticket orchestration, tenant-scoped thread correlation, external reply attribution, and provider-neutral ingress | Host-registered provider authenticator/decoder pair + shared Reliability inbox | Provider allow-list and per-provider verifier/decoder isolation implemented; concrete provider adapter, secret lifecycle, MIME/attachment handling, and provider-backed verification remain gated |
 | Notifications | Notification intent and channel-neutral request | Messaging/notification delivery | Application port exists |
 | Queue and routing | Support queue, routing rules, assignment eligibility | Workforce skills/availability; optional scheduling | Planned |
 | SLA and escalation | Response/resolution policies, business calendars, breach/escalation facts | Scheduling/calendar and notification delivery | Planned |
